@@ -55,12 +55,12 @@ describe('App', () => {
     expect(await screen.findByRole('link', { name: /lançamentos/i })).toBeInTheDocument()
   })
 
-  it('Fase 1 app unificado: a barra tem 5 abas e a Compra abre o menu em grade com 4 telas (etapa 5, 12/11/2026)', async () => {
+  it('Fase 1 app unificado: a barra tem 6 abas (a 5ª, Fiscal sem XML, é de 28/11/2026) e a Compra abre o menu em grade com 4 telas (etapa 5, 12/11/2026)', async () => {
     estado = { carregando: false, sessao, usuario: { email: 'ivan@spazio.com', nome: 'Ivan', papel: 'admin', ativo: true } }
     render(<App />)
     // 5 abas na barra: Compra · Lançamentos (a fila, que saiu do menu Compra em 12/11) · Lançamento de cupom · Lançamento fiscal (a nota da SEFAZ; renomeada em 06/10) · Compras avulsas (10/10)
     const topo = (await screen.findByRole('link', { name: 'Lançamento de cupom' })).closest('nav') as HTMLElement
-    expect([...topo.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['#/compra', '#/lancamentos', '#/cupom', '#/nota-sefaz', '#/compra-avulsa'])
+    expect([...topo.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['#/compra', '#/lancamentos', '#/cupom', '#/nota-sefaz', '#/fiscal-sem-xml', '#/compra-avulsa'])
     expect(within(topo).getByRole('link', { name: 'Lançamentos' })).toHaveAttribute('href', '#/lancamentos')        // a aba nova: a fila de compras esperando lançamento
     expect(within(topo).getByRole('link', { name: /Lançamento fiscal/ })).toHaveAttribute('href', '#/nota-sefaz')   // o nome da 4ª aba
     expect(within(topo).getByRole('link', { name: /Compras avulsas/ })).toHaveAttribute('href', '#/compra-avulsa')   // a 5ª: compra sem cupom e sem nota

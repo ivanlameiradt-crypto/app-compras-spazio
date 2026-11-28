@@ -19,7 +19,7 @@ const ABAS: readonly { chave: ChaveAba; to: string; rotulo: string; curto: strin
   { chave: 'lancamentos', to: '/lancamentos', rotulo: 'Lançamentos', curto: 'Lançar', ic: 'lancamentos' },
   { chave: 'cupom', to: '/cupom', rotulo: 'Lançamento de cupom', curto: 'Cupom', ic: 'cupom' },
   { chave: 'sefaz', to: '/nota-sefaz', rotulo: 'Lançamento fiscal', curto: 'Fiscal', ic: 'fiscal' },
-  { chave: 'semxml', to: '/fiscal-sem-xml', rotulo: 'Lançamento fiscal sem XML', curto: 'Sem XML', ic: 'fiscal' },
+  { chave: 'semxml', to: '/fiscal-sem-xml', rotulo: 'Fiscal sem XML', curto: 'Sem XML', ic: 'fiscal' },
   { chave: 'avulsa', to: '/compra-avulsa', rotulo: 'Compras avulsas', curto: 'Avulsa', ic: 'sacola' },
 ]
 
