@@ -19,6 +19,7 @@ import Cadastros from './admin/Cadastros'
 import Historico from './admin/Historico'
 import Cupom from './admin/Cupom'
 import CompraAvulsa from './admin/CompraAvulsa'
+import FiscalSemXml from './admin/FiscalSemXml'
 import CompraHome from './admin/CompraHome'
 import NotaSefaz from './admin/NotaSefaz'
 import Comprar from './comprador/Comprar'
@@ -107,6 +108,7 @@ function Telas({ usuario }: { usuario: Usuario }) {
       {admin && <Route path="/pessoas" element={<Pessoas usuario={usuario} />} />}
       {admin && <Route path="/cupom" element={<Cupom />} />}
       {admin && <Route path="/compra-avulsa" element={<CompraAvulsa />} />}
+      {admin && <Route path="/fiscal-sem-xml" element={<FiscalSemXml />} />}
       <Route path="/comprar" element={<Comprar usuario={usuario} />} />
       <Route path="/receber" element={<Receber usuario={usuario} />} />
       <Route path="/senha" element={<TrocarSenha forcada={false} />} />
