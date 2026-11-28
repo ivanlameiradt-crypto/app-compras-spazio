@@ -12,13 +12,14 @@ import { podeSair } from '../lib/naoEnviado'
 // As 5 abas da barra (admin; "Compras avulsas" desde 10/10/2026, "Lançamentos" desde 12/11/2026). "Compra" guarda o fluxo da compra num menu em
 // grade de 4 telas (Lista, Pedidos, Receber, Resultados) mais o link "Ajustes" (Cadastros); Lançamentos (a fila de compras esperando lançamento),
 // Cupom e Fiscal (a nota da SEFAZ) e Compras avulsas são cada um sua tela.
-type ChaveAba = 'compra' | 'lancamentos' | 'cupom' | 'sefaz' | 'avulsa'
+type ChaveAba = 'compra' | 'lancamentos' | 'cupom' | 'sefaz' | 'semxml' | 'avulsa'
 // "curto" é o nome que aparece na barra de baixo do celular (5 destinos de 78 px cada, sem "Mais"); o nome inteiro continua no HTML e no menu lateral do computador.
 const ABAS: readonly { chave: ChaveAba; to: string; rotulo: string; curto: string; ic: NomeIcone }[] = [
   { chave: 'compra', to: '/compra', rotulo: 'Compra', curto: 'Compra', ic: 'carrinho' },
   { chave: 'lancamentos', to: '/lancamentos', rotulo: 'Lançamentos', curto: 'Lançar', ic: 'lancamentos' },
   { chave: 'cupom', to: '/cupom', rotulo: 'Lançamento de cupom', curto: 'Cupom', ic: 'cupom' },
   { chave: 'sefaz', to: '/nota-sefaz', rotulo: 'Lançamento fiscal', curto: 'Fiscal', ic: 'fiscal' },
+  { chave: 'semxml', to: '/fiscal-sem-xml', rotulo: 'Fiscal sem XML', curto: 'Sem XML', ic: 'fiscal' },
   { chave: 'avulsa', to: '/compra-avulsa', rotulo: 'Compras avulsas', curto: 'Avulsa', ic: 'sacola' },
 ]
 
@@ -34,6 +35,7 @@ function abaAtual(pathname: string): ChaveAba {
   if (pathname.startsWith('/cupom')) return 'cupom'
   if (pathname.startsWith('/compra-avulsa')) return 'avulsa'
   if (pathname.startsWith('/nota-sefaz')) return 'sefaz'
+  if (pathname.startsWith('/fiscal-sem-xml')) return 'semxml'
   return 'compra'
 }
 

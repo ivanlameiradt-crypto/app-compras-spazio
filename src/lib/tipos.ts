@@ -559,6 +559,7 @@ export type FormaCupom = 'dinheiro' | 'tesouraria' | 'pix' | 'sem_cartao'
 export type PagamentoCupom =
   | { forma: 'dinheiro' | 'tesouraria' | 'pix'; conta: string }
   | { forma: 'sem_cartao' }
+  | { forma: 'boleto'; parcelas: { vencimento: string; valor: number }[]; documento?: string }
 export type EstadoCupom = 'PENDENTE' | 'PROCESSANDO' | 'LANCADO' | 'REVISAR' | 'TESTE' | 'EXCLUIDO' // EXCLUIDO: o Ivan tirou da lista (03/11/2026, migração 20261225000001)
 /** Resposta da Edge Function enviar-cupom. */
 export interface ResumoEnvioCupom {

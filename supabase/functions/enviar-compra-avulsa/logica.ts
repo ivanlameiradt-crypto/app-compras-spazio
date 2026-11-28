@@ -27,7 +27,27 @@ export interface Deps {
   cupomDoEnvio?(fotoPath: string): Promise<{ id: string } | null>
 }
 
-export type Pagamento = { forma: 'sem_cartao' } | { forma: 'dinheiro' | 'tesouraria' | 'pix'; conta: string }
+export interface ParcelaBoleto { vencimento: string; valor: number }
+export type Pagamento = { forma: 'sem_cartao' } | { forma: 'dinheiro' | 'tesouraria' | 'pix'; conta: string } | { forma: 'boleto'; parcelas: ParcelaBoleto[]; documento?: string }
+
+/** Boleto a prazo (nota sem XML, 28/11/2026): 1 a 99 parcelas, cada uma com vencimento AAAA-MM-DD real e valor > 0, em reais com 2 casas. A SOMA contra o total da compra é conferida em `tratar`. */
+function validarBoleto(p: Record<string, unknown>): { ok: true; pagamento: Pagamento } | { ok: false; erro: string } {
+  const lista = Array.isArray(p.parcelas) ? p.parcelas : []
+  if (lista.length < 1 || lista.length > 99) return { ok: false, erro: 'informe de 1 a 99 parcelas do boleto' }
+  const parcelas: ParcelaBoleto[] = []
+  for (let i = 0; i < lista.length; i++) {
+    const x = lista[i] !== null && typeof lista[i] === 'object' ? (lista[i] as Record<string, unknown>) : {}
+    const venc = typeof x.vencimento === 'string' ? x.vencimento.trim() : ''
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(venc)
+    const d = m ? new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))) : null
+    if (!m || !d || d.getUTCFullYear() !== Number(m[1]) || d.getUTCMonth() !== Number(m[2]) - 1 || d.getUTCDate() !== Number(m[3])) return { ok: false, erro: `parcela ${i + 1}: vencimento inválido` }
+    const valor = typeof x.valor === 'number' ? Math.round(x.valor * 100) / 100 : NaN
+    if (!Number.isFinite(valor) || !(valor > 0) || valor >= 100_000_000) return { ok: false, erro: `parcela ${i + 1}: valor inválido` }
+    parcelas.push({ vencimento: venc, valor })
+  }
+  const doc = typeof p.documento === 'string' ? p.documento.replace(/\s+/g, ' ').trim().slice(0, 30) : ''
+  return { ok: true, pagamento: doc ? { forma: 'boleto', parcelas, documento: doc } : { forma: 'boleto', parcelas } }
+}
 
 /** As contas que o robô sabe achar na tela 'Finalizar compra' (iguais às de src/cupom/formasPagamento.ts e do MAPA_PIX do robô). Qualquer outro texto é recusado aqui. */
 export const CONTAS_PERMITIDAS: Record<'dinheiro' | 'tesouraria' | 'pix', string[]> = {
@@ -60,6 +80,7 @@ export function validarPagamento(pg: unknown): { ok: true; pagamento: Pagamento 
   const p = pg as Record<string, unknown>
   const forma = typeof p.forma === 'string' ? p.forma : ''
   if (forma === 'sem_cartao') return { ok: true, pagamento: { forma } }
+  if (forma === 'boleto') return validarBoleto(p)
   if (forma === 'dinheiro' || forma === 'tesouraria' || forma === 'pix') {
     const conta = typeof p.conta === 'string' ? p.conta.trim() : ''
     if (!conta) return { ok: false, erro: 'escolha o banco/empresa do pagamento' }
@@ -120,6 +141,10 @@ export async function tratar(corpo: Corpo, chamador: string, deps: Deps): Promis
   if (!it.ok) return { status: 400, corpo: { erro: it.erro } }
   const total = totalDosItens(it.itens)
   if (!(total > 0) || total >= 100_000_000) return { status: 400, corpo: { erro: 'total da compra inválido' } }
+  if (pg.pagamento.forma === 'boleto') {
+    const soma = Math.round(pg.pagamento.parcelas.reduce((s, x) => s + x.valor, 0) * 100) / 100
+    if (Math.abs(soma - total) > 0.01) return { status: 400, corpo: { erro: 'a soma dos boletos não bate com o total dos itens' } }
+  }
 
   // 3. todo produto tem de existir na lista do app (o robô acha o produto pelo código no SisChef).
   const existentes = await deps.produtosExistentes(it.itens.map((i) => i.produto_id))

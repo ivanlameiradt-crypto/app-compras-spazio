@@ -101,7 +101,7 @@ html { scroll-padding-top: 1rem; scroll-padding-bottom: 7rem; }
 .fantasma { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 16px; border: 2px solid var(--v-barra-texto); border-radius: 24px; background: transparent; color: var(--v-barra-texto); font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
 .fantasma:disabled { opacity: .6; cursor: default; }
 /* Navegação: no celular e no tablet é a barra de baixo (até 5 destinos, o atual leva uma faixa amarela); no computador vai para dentro da barra preta. */
-.barra-abas { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background: var(--cartao); border-top: 1px solid var(--linha); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); height: calc(var(--barra-baixo) + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); }
+.barra-abas { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background: var(--cartao); border-top: 1px solid var(--linha); display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); height: calc(var(--barra-baixo) + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); }
 .barra-abas.duas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .barra-abas a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0 4px; border-top: 4px solid transparent; color: var(--texto); text-decoration: none; font-size: 16px; font-weight: 600; text-align: center; line-height: 1.15; }
 .barra-abas a.ativo { border-top-color: var(--amarelo); font-weight: 800; }
@@ -703,7 +703,7 @@ p.sub.vazio { padding: 16px; }
 /* ---- Celular e tablet em pé (até 1023 px): os 5 destinos do administrador ficam à vista, sem "Mais" (pedido do Ivan, 24/11/2026).
    Nome curto de 16 px em cada um (Compra, Lançar, Cupom, Fiscal, Avulsa); o nome inteiro continua no HTML (leitor de tela) e no menu lateral do computador. ---- */
 @media (max-width: 1023px) {
-  .barra-abas:not(.duas) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .barra-abas:not(.duas) { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .barra-abas:not(.duas) a { font-stretch: 100%; padding: 0 2px; gap: 2px; overflow-wrap: normal; }
   .barra-abas:not(.duas) a.ativo { font-weight: 800; }
   .barra-abas:not(.duas) .aba-nome { font-size: 0; line-height: 0; }

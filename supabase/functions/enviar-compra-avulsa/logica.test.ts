@@ -191,3 +191,18 @@ describe('tratar — compra repetida (E5)', () => {
     expect((await tratar(CORPO, IVAN, d2)).status).toBe(403)
   })
 })
+
+describe('validarPagamento — boleto a prazo (nota sem XML, 28/11)', () => {
+  const ok = { forma: 'boleto', parcelas: [{ vencimento: '2026-12-11', valor: 643.2 }, { vencimento: '2026-12-26', valor: 643.2 }], documento: ' 4521 ' }
+  it('aceita 2 parcelas e guarda o documento limpo', () => {
+    const r = validarPagamento(ok)
+    expect(r.ok).toBe(true)
+    if (r.ok) expect(r.pagamento).toEqual({ forma: 'boleto', parcelas: ok.parcelas, documento: '4521' })
+  })
+  it('recusa sem parcelas, vencimento inexistente (31/02), valor zero ou texto', () => {
+    expect(validarPagamento({ forma: 'boleto', parcelas: [] }).ok).toBe(false)
+    expect(validarPagamento({ forma: 'boleto', parcelas: [{ vencimento: '2026-02-31', valor: 10 }] }).ok).toBe(false)
+    expect(validarPagamento({ forma: 'boleto', parcelas: [{ vencimento: '2026-12-11', valor: 0 }] }).ok).toBe(false)
+    expect(validarPagamento({ forma: 'boleto', parcelas: [{ vencimento: '2026-12-11', valor: '10' }] }).ok).toBe(false)
+  })
+})
