@@ -1,35 +1,192 @@
-// Aba "Fiscal sem XML" (pedido do Ivan, 28/11/2026): lançar nota que não chega por arquivo XML (papel, foto, PDF, nota de outra empresa) no SisChef da I. J. Lameira Silva,
-// com estoque e financeiro. É um botão SEPARADO do "Fiscal" (nota da SEFAZ) e do "Cupom", com as mesmas funções: editar, associar, cadastrar, financeiro.
-// ETAPA 1 (esta): a tela e os dois modos (Bater a foto / Digitar) já na barra do app. O envio ao robô e a leitura da foto por IA vêm nas etapas 2 e 3; até lá o botão "Lançar" fica apagado
-// e a tela diz isso. Nada é enviado ao SisChef daqui.
-import { useState } from 'react'
+// Aba "Fiscal sem XML" (pedido do Ivan, 28/11/2026; envio real em 29/11/2026): lançar nota que não chega por arquivo XML (papel, foto, PDF, nota de outra empresa) no SisChef
+// da I. J. Lameira Silva, com estoque e financeiro. Botão SEPARADO do "Fiscal" (nota da SEFAZ) e do "Cupom", com as mesmas funções: (1) como foi pago (boleto, PIX, dinheiro,
+// tesouraria ou sem financeiro), (2) fornecedor (busca/CNPJ e cadastro, como na compra avulsa), (3) itens com produto da lista do app (quantidade NA UNIDADE DO BANCO), (4) financeiro:
+// no boleto, quantos boletos e o leitor de código de barras de cada um. O envio usa a MESMA função da compra avulsa (enviar-compra-avulsa), que já aceita boleto com parcelas.
+// A leitura automática da foto (IA) ainda não existe: o campo só recebe o arquivo e o Ivan digita.
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import * as api from '../lib/api'
+import { formatarReais } from '../lib/regras'
+import type { FormaCupom, PagamentoCupom, ProdutoCatalogo } from '../lib/tipos'
 import TituloDaTela from '../components/TituloDaTela'
-import { FORMAS } from '../cupom/formasPagamento'
+import { useNaoEnviado } from '../lib/naoEnviado'
+import { nomeDoConhecido, type FornecedorConhecido } from './fornecedorBusca'
+import { lerPreco, lerQuantidade, problemaDaCompra, totalGeral } from './compraAvulsaRegras'
+import { REPETIDA_PREFIXO, ehErroRepetida } from './cupomRegras'
+import { EscolhaContaPix, EtapaFornecedor, EtapaItens, linhaVazia, montarPagamento, novoId, type Linha } from './EtapasCompra'
+import LerBoletoPorFoto from './LerBoletoPorFoto'
+import type { BoletoLido } from './boletoRegras'
+import { formatarValorBr, parseValorBr, validarParcelasDigitadas, type LinhaParcela, type ResultadoParcelas } from './notaSefazRegras'
 
 type Modo = 'foto' | 'digitar'
-type FormaFiscal = 'boleto' | 'pix' | 'dinheiro' | 'cartao'
+type FormaFiscal = 'boleto' | FormaCupom
 const FORMAS_FISCAL: readonly { forma: FormaFiscal; rotulo: string }[] = [
-  { forma: 'boleto', rotulo: 'Boleto' }, { forma: 'pix', rotulo: 'PIX' }, { forma: 'dinheiro', rotulo: 'Dinheiro' }, { forma: 'cartao', rotulo: 'Cartão' },
+  { forma: 'boleto', rotulo: 'Boleto' }, { forma: 'pix', rotulo: 'PIX' }, { forma: 'dinheiro', rotulo: 'Dinheiro' },
+  { forma: 'tesouraria', rotulo: 'Tesouraria' }, { forma: 'sem_cartao', rotulo: 'Sem financeiro' },
 ]
-interface LinhaItem { produto: string; qtd: string; unidade: string; preco: string }
-const itemVazio = (): LinhaItem => ({ produto: '', qtd: '', unidade: 'UN', preco: '' })
+const dataBr = (iso: string): string => { const p = iso.split('-'); return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : '—' }
+const hojeIso = (): string => { const h = new Date(); return `${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, '0')}-${String(h.getDate()).padStart(2, '0')}` }
+const mensagem = (e: unknown): string => (e instanceof Error && e.message ? e.message : 'Não consegui enviar agora. Tente de novo.')
+const linhaParcelaVazia = (): LinhaParcela => ({ vencimento: '', valor: '' })
+
+/** Os boletos da nota: pergunta quantos são (1 a 6), abre o leitor do próximo sozinho, deixa vencimento e valor editáveis e confere a soma com o total dos itens. */
+function EditorBoletos({ total, linhas, resultado, desabilitado, aoMudar }: {
+  total: number; linhas: LinhaParcela[]; resultado: ResultadoParcelas; desabilitado: boolean; aoMudar: (l: LinhaParcela[]) => void
+}) {
+  const [perguntado, setPerguntado] = useState(false)
+  const [vez, setVez] = useState<number | null>(null)
+  const emBranco = (l: LinhaParcela): boolean => l.vencimento.trim() === '' && l.valor.trim() === ''
+  const perguntando = !perguntado && linhas.every(emBranco)
+  const escolherQuantos = (n: number) => { aoMudar(Array.from({ length: n }, linhaParcelaVazia)); setPerguntado(true); setVez(0) }
+  const mudar = (i: number, campo: keyof LinhaParcela, v: string) => aoMudar(linhas.map((l, j) => (j === i ? { ...l, [campo]: v } : l)))
+  const receberBoleto = (b: BoletoLido, i: number): { ok: boolean; texto: string } => {
+    if (b.valor == null) return { ok: false, texto: 'Este boleto não traz o valor.' }
+    const venc = b.vencimento ?? ''
+    if (venc !== '' && linhas.some((l, j) => j !== i && l.vencimento === venc && parseValorBr(l.valor) === b.valor)) return { ok: false, texto: 'Esse boleto já está na lista de parcelas.' }
+    aoMudar(linhas.map((l, j) => (j === i ? { vencimento: venc, valor: formatarValorBr(b.valor as number) } : l)))
+    if (vez === i) setVez(i + 1 < linhas.length ? i + 1 : null)   // o leitor do próximo boleto abre sozinho (ou termina)
+    const base = venc === '' ? `Boleto lido: ${formatarReais(b.valor)}. Ele não traz data de vencimento: informe a data na parcela.` : `Boleto lido: vence ${dataBr(venc)} · ${formatarReais(b.valor)}. Confira nas parcelas abaixo.`
+    return { ok: true, texto: venc !== '' && venc < hojeIso() ? `${base} Atenção: esse vencimento já passou.` : base }
+  }
+  const emUso = linhas.map((_, i) => i).filter((i) => !emBranco(linhas[i]))
+  const ultima = emUso.length > 0 ? emUso[emUso.length - 1] : linhas.length - 1
+  const completar = () => {
+    if (resultado.falta == null || resultado.falta <= 0 || ultima < 0) return
+    const atual = parseValorBr(linhas[ultima].valor) ?? 0
+    aoMudar(linhas.map((l, j) => (j === ultima ? { ...l, valor: formatarValorBr(Math.round((atual + (resultado.falta as number)) * 100) / 100) } : l)))
+  }
+  return (
+    <div className="editor-parcelas" data-testid="editor-boletos">
+      {perguntando && (
+        <div className="quantos-boletos" data-testid="quantos-boletos">
+          <p><b>Quantos boletos tem esta nota?</b></p>
+          <div className="acoes">
+            {[1, 2, 3, 4, 5, 6].map((n) => (
+              <button key={n} type="button" className="botao" disabled={desabilitado} onClick={() => escolherQuantos(n)} data-testid={`quantos-${n}`}>{n}</button>
+            ))}
+          </div>
+          <button type="button" className="link" disabled={desabilitado} onClick={() => { aoMudar([linhaParcelaVazia()]); setPerguntado(true) }} data-testid="quantos-digitar">Prefiro digitar as parcelas</button>
+        </div>
+      )}
+      {!perguntando && (
+        <div data-testid="editor-linhas">
+          {linhas.map((l, i) => (
+            <div key={i} className="linha-parcela" data-testid="linha-parcela">
+              <div className="boleto-titulo"><b>Boleto {i + 1} de {linhas.length}</b></div>
+              <label>Vencimento da parcela {i + 1}
+                <input type="date" value={l.vencimento} disabled={desabilitado} onChange={(e) => mudar(i, 'vencimento', e.target.value)} />
+              </label>
+              <label>Valor da parcela {i + 1}
+                <input type="text" inputMode="decimal" placeholder="0,00" value={l.valor} disabled={desabilitado} onChange={(e) => mudar(i, 'valor', e.target.value)} />
+              </label>
+              <LerBoletoPorFoto desabilitado={desabilitado} onBoleto={(b) => receberBoleto(b, i)} abrirAgora={vez === i} rotulo={emBranco(l) ? 'Ler código de barras' : 'Ler outro boleto'} />
+              {linhas.length > 1 && <button type="button" className="link" disabled={desabilitado} onClick={() => aoMudar(linhas.filter((_, j) => j !== i))}>Remover parcela {i + 1}</button>}
+            </div>
+          ))}
+          <div className="acoes">
+            <button type="button" className="botao secundario" disabled={desabilitado || linhas.length >= 6} onClick={() => aoMudar([...linhas, linhaParcelaVazia()])}>Existe mais um boleto</button>
+            {resultado.falta != null && resultado.falta > 0 && (
+              <button type="button" className="botao secundario" disabled={desabilitado} onClick={completar} data-testid="preencher-ultima">Preencher o que falta na última</button>
+            )}
+          </div>
+        </div>
+      )}
+      <p className={resultado.ok ? 'ok' : resultado.motivo ? 'erro' : 'sub'} data-testid="resumo-parcelas">
+        Soma dos boletos {formatarReais(resultado.soma)} · total dos itens {formatarReais(total)}
+        {resultado.ok ? ' · bate' : resultado.motivo ? ` · ${resultado.motivo}` : ''}
+      </p>
+    </div>
+  )
+}
 
 export default function FiscalSemXml() {
   const [modo, setModo] = useState<Modo>('foto')
   const [foto, setFoto] = useState<string | null>(null)
-  const [cnpj, setCnpj] = useState('')
+  const [forma, setForma] = useState<FormaFiscal | null>(null)
+  const [contaPix, setContaPix] = useState<string | null>(null)
+  const [parcelas, setParcelas] = useState<LinhaParcela[]>([linhaParcelaVazia()])
   const [numero, setNumero] = useState('')
   const [data, setData] = useState('')
-  const [itens, setItens] = useState<LinhaItem[]>([itemVazio()])
-  const [forma, setForma] = useState<FormaFiscal>('boleto')
-  const mudarItem = (i: number, campo: keyof LinhaItem, v: string) => setItens(itens.map((l, j) => (j === i ? { ...l, [campo]: v } : l)))
-  void FORMAS
+  const [catalogo, setCatalogo] = useState<ProdutoCatalogo[] | null>(null)
+  const [catalogoFalhou, setCatalogoFalhou] = useState(false)
+  const [conhecidos, setConhecidos] = useState<FornecedorConhecido[] | null>(null)
+  const [buscaForn, setBuscaForn] = useState('')
+  const [fornecedor, setFornecedor] = useState<FornecedorConhecido | null>(null)
+  const [cadastrando, setCadastrando] = useState(false)
+  const [linhas, setLinhas] = useState<Linha[]>([linhaVazia(1)])
+  const [proxima, setProxima] = useState(2)
+  const [envioId, setEnvioId] = useState(novoId)
+  const [confirmando, setConfirmando] = useState(false)
+  const [enviando, setEnviando] = useState(false)
+  const [erro, setErro] = useState('')
+  const [repetida, setRepetida] = useState<string | null>(null)
+  const [resultado, setResultado] = useState<{ classe: 'ok' | 'amarelo'; texto: string } | null>(null)
 
+  const carregarCatalogo = useCallback(() => {
+    setCatalogoFalhou(false)
+    api.catalogoProdutos().then((c) => setCatalogo(c)).catch(() => setCatalogoFalhou(true))
+  }, [])
+  useEffect(() => {
+    let vivo = true
+    carregarCatalogo()
+    api.fornecedoresConhecidos().then((f) => { if (vivo) setConhecidos(f) }).catch(() => { if (vivo) setConhecidos([]) })
+    return () => { vivo = false }
+  }, [carregarCatalogo])
+  useEffect(() => { setRepetida(null) }, [linhas, forma, contaPix, fornecedor, parcelas])
+
+  const algoDigitado = forma !== null || cadastrando || fornecedor !== null || numero.trim() !== '' || data !== '' ||
+    parcelas.some((p) => p.vencimento !== '' || p.valor.trim() !== '') || linhas.some((l) => l.produtoId !== null || l.busca.trim() !== '' || l.quantidade.trim() !== '' || l.preco.trim() !== '')
+  useNaoEnviado('fiscal-sem-xml', algoDigitado)
+
+  const problema = useMemo(() => problemaDaCompra(linhas), [linhas])
+  const total = totalGeral(linhas)
+  const produtoDe = (id: number | null) => (id === null ? null : catalogo?.find((p) => p.produto_id === id) ?? null)
+  const boletos = useMemo(() => validarParcelasDigitadas(parcelas, total > 0 ? total : null, data), [parcelas, total, data])
+  const documento = numero.trim().slice(0, 30)
+  const boletoOk = boletos.ok && total > 0
+  // Monta o pagamento: boleto = parcelas conferidas (soma = total dos itens); as outras formas como na compra avulsa; null = ainda incompleto
+  const pagamento: PagamentoCupom | null = forma === null ? null
+    : forma === 'boleto' ? (boletoOk ? { forma: 'boleto', parcelas: boletos.parcelas, ...(documento ? { documento } : {}) } : null)
+      : montarPagamento(forma, contaPix)
+  const pronta = pagamento !== null && fornecedor !== null && problema === '' && documento !== '' && data !== ''
+  const rotuloForma = forma === 'boleto' ? `boleto em ${parcelas.length} ${parcelas.length === 1 ? 'parcela' : 'parcelas'}` : forma === 'pix' ? 'PIX' : forma === 'dinheiro' ? 'dinheiro à vista' : forma === 'tesouraria' ? 'tesouraria à vista' : 'sem financeiro (só estoque)'
+  const falta = forma === null ? 'Escolha como foi pago.' : forma === 'pix' && !contaPix ? 'Escolha o banco e a empresa do PIX.'
+    : forma === 'boleto' && !boletoOk ? (total > 0 ? `Boletos: ${boletos.motivo || 'confira as parcelas'}.` : 'Boletos: preencha os itens primeiro (a soma tem de bater com o total).') : ''
+
+  const mudar = (chave: number, parte: Partial<Linha>) => { setConfirmando(false); setResultado(null); setLinhas((ls) => ls.map((l) => (l.chave === chave ? { ...l, ...parte } : l))) }
+  const adicionar = () => { setConfirmando(false); setLinhas((ls) => [...ls, linhaVazia(proxima)]); setProxima((n) => n + 1) }
+  const remover = (chave: number) => { setConfirmando(false); setLinhas((ls) => (ls.length > 1 ? ls.filter((l) => l.chave !== chave) : [linhaVazia(chave)])) }
+
+  async function enviar(outraCompra = false) {
+    if (!pronta || !pagamento || !fornecedor) return
+    setEnviando(true); setErro('')
+    try {
+      const r = await api.enviarCompraAvulsa({
+        envio_id: envioId,
+        fornecedor: { cnpj: fornecedor.cnpj, nome: fornecedor.razao || nomeDoConhecido(fornecedor) },
+        pagamento,
+        itens: linhas.map((l) => ({ produto_id: l.produtoId as number, quantidade: lerQuantidade(l.quantidade, l.unidade) as number, preco: lerPreco(l.preco) as number, descricao: produtoDe(l.produtoId)?.nome })),
+        ...(outraCompra ? { outra_compra: true } : {}),
+      })
+      setResultado({
+        classe: r.disparo_ok === false ? 'amarelo' : 'ok',
+        texto: r.duplicado ? 'Essa nota já tinha sido enviada: nada foi duplicado.' : r.disparo_ok === false ? r.resumo : 'Nota enviada. O robô lança no SisChef em 2 ou 3 minutos.',
+      })
+      // pronta para a próxima nota: tudo limpo, identificador novo
+      setLinhas([linhaVazia(1)]); setProxima(2); setFornecedor(null); setBuscaForn(''); setConfirmando(false); setEnvioId(novoId()); setRepetida(null)
+      setForma(null); setContaPix(null); setParcelas([linhaParcelaVazia()]); setNumero(''); setData(''); setFoto(null)
+    } catch (e) {
+      if (ehErroRepetida(e)) { setRepetida(e.message.slice(REPETIDA_PREFIXO.length).trim()); setConfirmando(false) }
+      else setErro(mensagem(e))
+    } finally {
+      setEnviando(false)
+    }
+  }
+
+  const n = (base: number) => (modo === 'foto' ? base + 1 : base)
   return (
     <section className="coluna cupom fiscal-sem-xml" data-testid="fiscal-sem-xml">
       <TituloDaTela>Fiscal sem XML</TituloDaTela>
       <p className="sub">Nota que não chegou por arquivo XML: papel, foto, PDF ou de outra empresa (ex.: SP Delivery). Entra no estoque e no financeiro da <b>I. J. Lameira Silva</b> no SisChef, com as mesmas funções do Fiscal e do Cupom.</p>
-      <p className="amarelo" data-testid="sem-xml-em-construcao">Em construção: o envio ao SisChef e a leitura da foto ainda não estão ligados. Hoje dá para ver a tela e preencher; o Lançar fica apagado.</p>
 
       <div className="chips" role="tablist" aria-label="Como informar a nota">
         <button type="button" role="tab" className={`chip${modo === 'foto' ? ' ativo' : ''}`} aria-selected={modo === 'foto'} onClick={() => setModo('foto')} data-testid="modo-foto">Bater a foto</button>
@@ -40,51 +197,80 @@ export default function FiscalSemXml() {
         <div className="etapa" data-testid="painel-foto">
           <div className="grupo">1 · Foto ou PDF da nota</div>
           <label>Tirar a foto, escolher da galeria ou enviar um PDF
-            <input type="file" accept="image/*,application/pdf" capture="environment" data-testid="sem-xml-arquivo"
-              onChange={(e) => setFoto(e.target.files?.[0]?.name ?? null)} />
+            <input type="file" accept="image/*,application/pdf" capture="environment" data-testid="sem-xml-arquivo" onChange={(e) => setFoto(e.target.files?.[0]?.name ?? null)} />
           </label>
-          {foto && <p className="ok" data-testid="sem-xml-foto-recebida">Arquivo escolhido: {foto}. A leitura automática chega na etapa 3; por enquanto use “Digitar”.</p>}
+          {foto && <p className="amarelo" data-testid="sem-xml-foto-recebida">Arquivo escolhido: {foto}. A leitura automática da foto chega em breve; preencha digitando.</p>}
         </div>
       )}
 
       <div className="etapa">
-        <div className="grupo">{modo === 'foto' ? '2' : '1'} · Quem emitiu a nota</div>
-        <label>CNPJ do emissor<input type="text" inputMode="numeric" value={cnpj} placeholder="só números" onChange={(e) => setCnpj(e.target.value)} data-testid="sem-xml-cnpj" /></label>
+        <div className="grupo">{n(1)} · Como foi pago</div>
+        <div className="chips" role="group" aria-label="Forma de pagamento">
+          {FORMAS_FISCAL.map((f) => (
+            <button key={f.forma} type="button" className={`chip${forma === f.forma ? ' ativo' : ''}`} aria-pressed={forma === f.forma} disabled={enviando}
+              onClick={() => { setForma(f.forma); setContaPix(null); setConfirmando(false) }}>{f.rotulo}</button>
+          ))}
+        </div>
+        {forma === 'pix' && <EscolhaContaPix contaPix={contaPix} desabilitado={enviando} aoEscolher={(c) => { setContaPix(c); setConfirmando(false) }} />}
+        {forma === 'sem_cartao' && <p className="sub" data-testid="aviso-sem-financeiro">Só dá entrada no estoque: nada vai para o financeiro do SisChef.</p>}
+        {(forma === 'dinheiro' || forma === 'tesouraria' || forma === 'pix') && <p className="sub" data-testid="aviso-com-financeiro">Entra no estoque e no financeiro, pago à vista hoje.</p>}
+        {forma === 'boleto' && <p className="sub">Boleto: entra no estoque e no financeiro a pagar, com as parcelas que você informar abaixo.</p>}
+      </div>
+
+      <div className="etapa">
+        <div className="grupo">{n(2)} · Fornecedor e nota</div>
+        <EtapaFornecedor fornecedor={fornecedor} buscaForn={buscaForn} conhecidos={conhecidos} cadastrando={cadastrando} envioId={envioId} enviando={enviando}
+          aoBuscar={setBuscaForn} aoEscolher={(f) => { setFornecedor(f); setBuscaForn(''); setCadastrando(false); setConfirmando(false) }}
+          aoTrocar={() => { setFornecedor(null); setBuscaForn(''); setConfirmando(false) }} aoCadastrar={() => setCadastrando(true)} aoVoltarDoCadastro={() => setCadastrando(false)} />
         <div className="dois-campos">
-          <label>Número da nota<input type="text" inputMode="numeric" value={numero} onChange={(e) => setNumero(e.target.value)} data-testid="sem-xml-numero" /></label>
-          <label>Data da nota<input type="date" value={data} onChange={(e) => setData(e.target.value)} data-testid="sem-xml-data" /></label>
+          <label>Número da nota<input type="text" inputMode="numeric" value={numero} autoComplete="off" onChange={(e) => { setNumero(e.target.value); setConfirmando(false) }} data-testid="sem-xml-numero" /></label>
+          <label>Data da nota<input type="date" value={data} onChange={(e) => { setData(e.target.value); setConfirmando(false) }} data-testid="sem-xml-data" /></label>
         </div>
         <p className="ok" data-testid="sem-xml-destino"><b>Lança em: I. J. LAMEIRA SILVA</b> (SisChef: estoque e financeiro desta empresa), mesmo que o emissor seja outra.</p>
       </div>
 
       <div className="etapa">
-        <div className="grupo">{modo === 'foto' ? '3' : '2'} · Itens</div>
-        {itens.map((l, i) => (
-          <div key={i} className="linha-parcela" data-testid="sem-xml-item">
-            <label>Produto do SisChef<input type="text" value={l.produto} placeholder="Nome, palavra-chave ou código" onChange={(e) => mudarItem(i, 'produto', e.target.value)} /></label>
-            <label>Quantidade<input type="text" inputMode="decimal" value={l.qtd} placeholder="0" onChange={(e) => mudarItem(i, 'qtd', e.target.value)} /></label>
-            <label>Unidade da nota
-              <select value={l.unidade} onChange={(e) => mudarItem(i, 'unidade', e.target.value)}>{['UN', 'KG', 'CX', 'PCT', 'FD', 'L'].map((u) => <option key={u}>{u}</option>)}</select>
-            </label>
-            <label>Preço por unidade<input type="text" inputMode="decimal" value={l.preco} placeholder="0,00" onChange={(e) => mudarItem(i, 'preco', e.target.value)} /></label>
-            {itens.length > 1 && <button type="button" className="link" onClick={() => setItens(itens.filter((_, j) => j !== i))}>Remover item {i + 1}</button>}
-          </div>
-        ))}
-        <button type="button" className="botao secundario" onClick={() => setItens([...itens, itemVazio()])} data-testid="sem-xml-mais-item">Adicionar outro item</button>
+        <div className="grupo">{n(3)} · Itens</div>
+        <EtapaItens linhas={linhas} catalogo={catalogo} catalogoFalhou={catalogoFalhou} enviando={enviando} carregarCatalogo={carregarCatalogo}
+          aoCadastrarProduto={(novo) => setCatalogo((c) => [...(c ?? []).filter((x) => x.produto_id !== novo.produto_id), novo])} mudar={mudar} adicionar={adicionar} remover={remover} />
       </div>
 
-      <div className="etapa">
-        <div className="grupo">{modo === 'foto' ? '4' : '3'} · Financeiro</div>
-        <div className="chips" role="group" aria-label="Forma de pagamento">
-          {FORMAS_FISCAL.map((f) => (
-            <button key={f.forma} type="button" className={`chip${forma === f.forma ? ' ativo' : ''}`} aria-pressed={forma === f.forma} onClick={() => setForma(f.forma)}>{f.rotulo}</button>
-          ))}
+      {forma === 'boleto' && (
+        <div className="etapa">
+          <div className="grupo">{n(4)} · Financeiro: boletos</div>
+          <EditorBoletos total={total} linhas={parcelas} resultado={boletos} desabilitado={enviando} aoMudar={(l) => { setParcelas(l); setConfirmando(false) }} />
         </div>
-        {forma === 'boleto' && <p className="sub">Boleto: o app pergunta quantos são e lê o código de barras de cada um (como no Fiscal).</p>}
-      </div>
+      )}
 
-      <div className="acoes">
-        <button type="button" className="botao" disabled data-testid="sem-xml-lancar">Lançar (em construção)</button>
+      <div className="etapa resumo-avulsa">
+        <p data-testid="total-geral"><b>Total da nota: {formatarReais(total)}</b></p>
+        {falta !== '' && <p className="amarelo" data-testid="falta-forma">{falta}</p>}
+        {fornecedor === null && <p className="amarelo" data-testid="falta-fornecedor">Informe o fornecedor.</p>}
+        {(documento === '' || data === '') && <p className="amarelo" data-testid="falta-nota">Informe o número e a data da nota.</p>}
+        {problema !== '' && <p className="amarelo" data-testid="problema-avulsa">{problema}</p>}
+        {!confirmando ? (
+          <button type="button" className="botao" disabled={!pronta || enviando} onClick={() => { setResultado(null); setErro(''); setConfirmando(true) }} data-testid="sem-xml-lancar">Lançar</button>
+        ) : (
+          <div className="associar" data-testid="confirmar-sem-xml">
+            <p>Lançar no SisChef da <b>I. J. LAMEIRA SILVA</b> a nota <b>{documento}</b> de <b>{formatarReais(total)}</b> de <b>{fornecedor ? nomeDoConhecido(fornecedor) : ''}</b>, paga em <b>{rotuloForma}</b>, com {linhas.length} {linhas.length === 1 ? 'item' : 'itens'}?</p>
+            <div className="acoes">
+              <button type="button" className="botao" disabled={enviando} onClick={() => void enviar()} data-testid="confirmar-lancamento">{enviando ? 'Enviando…' : 'Confirmar e lançar'}</button>
+              <button type="button" className="botao secundario" disabled={enviando} onClick={() => setConfirmando(false)}>Voltar</button>
+            </div>
+          </div>
+        )}
+        {repetida && (
+          <div className="amarelo aviso-repetida" data-testid="aviso-repetida-sem-xml" role="group" aria-label="Parece repetida">
+            <p><b>Parece repetida.</b> {repetida.charAt(0).toUpperCase() + repetida.slice(1)}</p>
+            <p className="sub">Se é a MESMA nota, não precisa lançar de novo: toque em “Cancelar”. Se é OUTRA compra de verdade, toque em “É outra compra”.</p>
+            <div className="acoes">
+              <button type="button" className="botao" disabled={enviando} onClick={() => void enviar(true)} data-testid="outra-compra-sem-xml">{enviando ? 'Enviando…' : 'É outra compra: lançar mesmo assim'}</button>
+              <button type="button" className="botao secundario" disabled={enviando} onClick={() => setRepetida(null)}>Cancelar</button>
+            </div>
+          </div>
+        )}
+        {erro && <p className="erro" role="alert" data-testid="erro-sem-xml">{erro}</p>}
+        {resultado && <p className={resultado.classe} role="status" data-testid="resultado-sem-xml">{resultado.texto}</p>}
       </div>
     </section>
   )
