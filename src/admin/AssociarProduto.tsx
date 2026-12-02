@@ -399,10 +399,10 @@ export default function AssociarProduto({ item, n, catalogo, catalogoFalhou, aoT
             </label>
           )}
           <div className="acoes">
-            <button type="button" className="botao" disabled={!podeConfirmar} onClick={() => void guardar(atual.produto_id)}>
+            <button type="button" className="botao medio" disabled={!podeConfirmar} onClick={() => void guardar(atual.produto_id)}>
               {enviando ? 'Confirmando…' : 'Confirmar'}
             </button>
-            <button type="button" className="link" disabled={enviando} onClick={escolherOutro}>Não é este produto? Escolher outro</button>
+            <button type="button" className="botao medio azul" disabled={enviando} onClick={escolherOutro}>Não é este produto? Escolher outro</button>
           </div>
           {/* O app INDICOU o produto (robô, palavras-chave ou decisão sem a conversão) e ele pode estar errado: o botão discreto de cadastrar fica à mão
               também aqui, embaixo do Confirmar (R2; revisão 2, I4). Antes ele só aparecia depois de "Escolher outro". */}
@@ -413,9 +413,9 @@ export default function AssociarProduto({ item, n, catalogo, catalogoFalhou, aoT
       )}
 
       {decisao && trocando && !escolhido && (
-        <div className="associar-feito">
-          <button type="button" className="link" disabled={enviando} onClick={limpar}>Cancelar</button>{' '}
-          <button type="button" className="link perigo" disabled={enviando} onClick={() => void guardar(null)}>Desfazer a escolha</button>
+        <div className="associar-feito acoes-botoes">
+          <button type="button" className="botao medio neutro" disabled={enviando} onClick={limpar}>Cancelar</button>
+          <button type="button" className="botao medio vermelho" disabled={enviando} onClick={() => void guardar(null)}>Desfazer a escolha</button>
         </div>
       )}
       {erro && <p className="erro" role="alert">{erro}</p>}
