@@ -942,3 +942,13 @@ div.secao { display: block; width: auto; background: none; border: 0; border-top
 .quantos-boletos { display: grid; gap: 10px; margin: 8px 0; }
 .quantos-boletos p { margin: 0; font-size: 18px; }
 .quantos-boletos .acoes .botao { min-width: 56px; min-height: 56px; font-size: 22px; }
+
+/* Botões médios por papel (pedido do Ivan, 02/12/2026, caixa de associar produto): todos do mesmo tamanho, menores que o botão principal, cada papel com a sua cor do padrão visual. */
+.botao.medio { min-height: 52px; font-size: 17px; padding: 0 16px; white-space: normal; }
+.botao.azul { background: var(--v-andamento-fundo); color: var(--v-andamento); border: 2px solid var(--v-andamento); }
+.botao.verde { background: var(--v-ok-fundo); color: var(--v-ok); border: 2px solid var(--v-ok); }
+.botao.neutro { background: var(--v-neutro-fundo); color: var(--v-neutro); border: 2px solid var(--v-linha); }
+.botao.vermelho { background: var(--v-erro-fundo); color: var(--v-erro); border: 2px solid var(--v-erro); }
+.acoes-botoes { display: flex; flex-wrap: wrap; gap: 10px; }
+.produto-nao-cadastrado .botao.medio { width: 100%; }
+.botao.medio:disabled { background: var(--v-neutro-fundo); color: var(--v-neutro); border: 2px solid var(--v-linha); cursor: not-allowed; }

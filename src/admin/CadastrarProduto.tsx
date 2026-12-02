@@ -123,7 +123,7 @@ export function ProdutoNaoCadastrado({ descricaoDoItem, acoes, origem, aoUsar, d
     <div className="produto-nao-cadastrado" data-testid="produto-nao-cadastrado">
       {!aberto ? (
         discreto ? (
-          <button type="button" className="link" onClick={abrir} data-testid="abrir-cadastro-produto">Não é nenhum destes? Cadastrar produto novo</button>
+          <button type="button" className="botao medio verde" onClick={abrir} data-testid="abrir-cadastro-produto">Não é nenhum destes? Cadastrar produto novo</button>
         ) : (
           <>
             <p className="amarelo" role="status" data-testid="aviso-nao-cadastrado">
