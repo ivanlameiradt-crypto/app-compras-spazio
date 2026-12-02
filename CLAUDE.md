@@ -13,7 +13,7 @@ React 19 + Vite + react-router + Supabase + PWA. Sem Tailwind: o estilo fica em 
 
 ## Como abrir para teste
 - De verdade: copiar `.env.example` para `.env.local`, `npm install`, `npm run dev`. Pede login real: não use para teste.
-- Demonstração (dados de exemplo): ainda não existe na `main`. Há uma montagem fora do git em `C:\dev\wt\comprar-marca`: `npx vite --config vite.preview.config.ts --port 5172 --strictPort`, com endereços como `?papel=comprador#/comprar`, `#/compra`, `#/lancamentos`, `#/receber`, `#/cupom`. Em 26/11, Lançamento fiscal e Compras avulsas ainda quebravam na demonstração.
+- Demonstração (dados de exemplo, sem banco): `npm run demo` (porta 5199). Endereços: `http://127.0.0.1:5199/?papel=comprador#/comprar` ou `?papel=admin#/lancamentos`, `#/compra`, `#/receber`, `#/cupom`, `#/nota-sefaz`, `#/compra-avulsa`, `#/pessoas`, `#/resultados`. É só para olhar e testar as telas: os botões de salvar não gravam nada. Nunca vai no app publicado.
 
 ## Testes
 - `npm test` (inclui as regras do banco num Postgres em memória) e `npm run build`.
