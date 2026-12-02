@@ -13,7 +13,7 @@ React 19 + Vite + react-router + Supabase + PWA. Sem Tailwind: o estilo fica em 
 
 ## Como abrir para teste
 - De verdade: copiar `.env.example` para `.env.local`, `npm install`, `npm run dev`. Pede login real: não use para teste.
-- Demonstração (dados de exemplo, sem banco): `npm run demo` (porta 5199). Endereços: `http://127.0.0.1:5199/?papel=comprador#/comprar` ou `?papel=admin#/lancamentos`, `#/compra`, `#/receber`, `#/cupom`, `#/nota-sefaz`, `#/compra-avulsa`, `#/pessoas`, `#/resultados`. É só para olhar e testar as telas: os botões de salvar não gravam nada. Nunca vai no app publicado.
+- Demonstração (dados de exemplo, sem banco): `npm run demo` (porta 5199). Endereços: `http://127.0.0.1:5199/?papel=comprador#/comprar` ou `?papel=admin#/lancamentos`, `#/compra`, `#/receber`, `#/cupom`, `#/nota-sefaz`, `#/compra-avulsa`, `#/pessoas`, `#/resultados`. Há uma lista de exemplo (6 itens): o comprador escolhe a loja e marca item a item (a compra fica só na memória e some ao recarregar). Para o administrador aprovar a lista da semana, abra com `?lista=rascunho`. É só para olhar e testar as telas: os botões de salvar não gravam nada. Nunca vai no app publicado.
 
 ## Testes
 - `npm test` (inclui as regras do banco num Postgres em memória) e `npm run build`.

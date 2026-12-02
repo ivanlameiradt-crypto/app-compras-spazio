@@ -1,5 +1,6 @@
 // MODO DEMONSTRAÇÃO (`npm run demo`): dados de exemplo no lugar do banco, só para olhar e testar as telas. Nunca vai no app publicado.
 /* eslint-disable */
+import { enfileirar, processar, type Op } from '../lib/fila'
 export class ErroApi extends Error {
   status?: number
   code?: string
@@ -10,8 +11,55 @@ export class ErroIA extends Error {
   codigo: string
   constructor(codigo: string, mensagem: string) { super(mensagem); this.name = 'ErroIA'; this.codigo = codigo }
 }
-const vazio = async (..._a: unknown[]): Promise<any> => undefined
 const dia = (d: number) => { const x = new Date(); x.setDate(x.getDate() + d); return x.toISOString().slice(0, 10) }
+// Lista de exemplo da semana. Para ver o administrador aprovando a lista, abra com `?lista=rascunho`.
+const listaRascunho = new URLSearchParams(window.location.search).get('lista') === 'rascunho'
+const SEMANA = { id: 1, data_referencia: dia(-1), status: 'em_compra' as const, aprovada_por: 'ivan@spazio.com', aprovada_em: dia(-1) + 'T09:00:00Z' }
+const itemSemana = (id: number, produto: string, unidade: 'kg' | 'un', estoque: number, minimo: number, sugerida: number, preco: number, bebida = false) => ({
+  id, semana_id: 1, produto_id: 100 + id, produto, bebida, unidade, estoque, estoque_minimo: minimo, qtd_sugerida: sugerida, qtd_aprovada: sugerida,
+  preco_estimado: preco, custo_medio: preco, data_ultima_compra: dia(-7), fornecedor_ultima: 'Atacadão', situacao: 'abaixo do mínimo', negativo: false,
+  incluido: true, selos: [], regra: null, regra_motivo: null,
+})
+const ITENS = [
+  itemSemana(1, 'Muçarela fatiada', 'kg', 4, 20, 20, 38.9),
+  itemSemana(2, 'Presunto cozido', 'kg', 2, 10, 10, 29.5),
+  itemSemana(3, 'Molho de tomate', 'un', 6, 48, 48, 4.2),
+  itemSemana(4, 'Farinha de trigo', 'kg', 10, 100, 100, 5.1),
+  itemSemana(5, 'Guardanapo', 'un', 100, 1000, 1000, 0.08),
+  itemSemana(6, 'Refrigerante lata', 'un', 24, 120, 120, 3.4, true),
+]
+const LINHAS = [1, 2, 3].map((n) => ({
+  id: 'l' + n, compra_id: 'c1', item_semana_id: n, qtd: [10, 5, 24][n - 1], preco_unit: [38.9, 29.5, 4.2][n - 1], resultado: 'comprado' as const,
+  marcado_por: 'ana@spazio.com', marcado_em: dia(-1) + 'T14:00:00Z', produto: ITENS[n - 1].produto, unidade: ITENS[n - 1].unidade, preco_estimado: ITENS[n - 1].preco_estimado,
+}))
+const VENDEDORES = [
+  { id: 1, codigo: 'V001', nome: 'Carlos', empresa: 'Atacadão', whatsapp: '91900000001', ativo: true },
+  { id: 2, codigo: 'V002', nome: 'Marta', empresa: 'Distribuidora Norte', whatsapp: '91900000002', ativo: true },
+]
+// Compra do comprador na demonstração: guardada só na memória, some ao recarregar a página.
+let compraAberta: { id: string; semana_id: number; loja: string; comprador: string; com_nota: null; foto_cupom: null; total_pago: null; status: 'aberta'; aberta_em: string; fechada_em: null } | null = null
+let linhasAbertas: any[] = []
+export async function executarOp(op: Op): Promise<void> {
+  const a = op.args as any
+  if (op.tipo === 'abrir_compra') {
+    compraAberta = { id: a.p_id, semana_id: a.p_semana, loja: a.p_loja, comprador: 'ana@spazio.com', com_nota: null, foto_cupom: null, total_pago: null, status: 'aberta', aberta_em: new Date().toISOString(), fechada_em: null }
+    linhasAbertas = []
+  } else if (op.tipo === 'registrar_item') {
+    linhasAbertas = linhasAbertas.filter((l) => l.item_semana_id !== a.p_item)
+    linhasAbertas.push({ id: a.p_id, compra_id: a.p_compra, item_semana_id: a.p_item, qtd: a.p_qtd, preco_unit: a.p_preco, resultado: a.p_resultado, marcado_por: 'ana@spazio.com', marcado_em: new Date().toISOString() })
+  } else if (op.tipo === 'desmarcar_item') {
+    linhasAbertas = linhasAbertas.filter((l) => l.item_semana_id !== a.p_item)
+  } else if (op.tipo === 'fechar_compra' || op.tipo === 'cancelar_compra') {
+    compraAberta = null
+    linhasAbertas = []
+  }
+}
+export async function enviarOp(op: Op): Promise<void> {
+  await enfileirar(op)
+  void processar(executarOp).catch(() => undefined)
+}
+export const minhaCompraAberta = async () => compraAberta
+const vazio = async (..._a: unknown[]): Promise<any> => undefined
 
 export const abrirComoVendedor = vazio
 export const adminFecharCompra = vazio
@@ -26,7 +74,7 @@ export const chamar = vazio
 export const chamarRet = vazio
 export const checar = vazio
 export const codigosDasCotacoes = vazio
-export const comprasAbertas = vazio
+export const comprasAbertas = async () => []
 export const comprasAvulsasRecentes = async () => []
 export const conferencia = vazio
 export const confirmarCupom = vazio
@@ -57,11 +105,9 @@ export const encerrarSemana = vazio
 export const entrarComSenha = vazio
 export const enviarCompraAvulsa = vazio
 export const enviarCupom = vazio
-export const enviarOp = vazio
 export const escolherSenhaInicial = vazio
 export const esquecerEmbalagem = vazio
 export const excluirCupom = vazio
-export const executarOp = vazio
 export const formasPadraoPorFornecedor = async () => ({})
 export const fornecedoresConhecidos = async () => []
 export const gravarPedido = vazio
@@ -69,29 +115,28 @@ export const historicoItem = vazio
 export const iaGravada = vazio
 export const iaLigar = vazio
 export const iaStatus = vazio
-export const itensDaCompra = vazio
-export const itensDaSemana = vazio
+export const itensDaCompra = async () => LINHAS
+export const itensDaSemana = async () => ITENS
 export const itensDasCotacoes = vazio
 export const lancamentosSeguidosEmBoleto = async () => ({})
 export const lancarNota = vazio
 export const lembrarDescricao = vazio
 export const lerComIA = vazio
 export const liberarLoja = vazio
-export const linhasDaSemana = vazio
+export const linhasDaSemana = async () => linhasAbertas
 export const listarSemanas = async () => []
 export const listarUsuarios = async () => [{ email: 'ivan@spazio.com', nome: 'Ivan', papel: 'admin', ativo: true }, { email: 'ana@spazio.com', nome: 'Ana', papel: 'comprador', ativo: true }]
-export const listarVendedores = vazio
-export const lojasUsadas = vazio
+export const listarVendedores = async () => VENDEDORES
+export const lojasUsadas = async () => ["Spazio", "Kūkan"]
 export const marcarEntrada = vazio
 export const marcarItemCotacao = vazio
 export const marcarLancada = vazio
-export const marcasDaSemana = vazio
+export const marcasDaSemana = async () => []
 export const memoriaDeEmbalagem = async () => []
-export const minhaCompraAberta = vazio
 export const moverCnpj = vazio
 export const nfesDosPedidos = vazio
 export const nfesSemPedido = vazio
-export const nomesEquipe = vazio
+export const nomesEquipe = async () => ({ "ivan@spazio.com": "Ivan", "ana@spazio.com": "Ana" })
 export const notasALancar = async () => []
 export const notasDescartadas = async () => []
 export const notasLancadas = async () => []
@@ -111,8 +156,8 @@ export const restaurarCupom = vazio
 export const restaurarNota = vazio
 export const resumosDasCotacoes = vazio
 export const salvarUsuario = vazio
-export const semanaEmCompra = vazio
-export const semanaParaRevisar = vazio
+export const semanaEmCompra = async () => (listaRascunho ? null : SEMANA)
+export const semanaParaRevisar = async () => (listaRascunho ? { ...SEMANA, status: 'rascunho' } : SEMANA)
 export const statusDoCadastroFornecedor = vazio
 export const statusDoCadastroProduto = vazio
 export const subirFotoCupom = vazio
