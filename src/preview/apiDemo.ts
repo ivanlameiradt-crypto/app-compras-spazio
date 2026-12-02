@@ -148,7 +148,7 @@ export const pedidosAReceber = async () => [
     itens: [item(5, 'Guardanapo', 'un', 1000)], entregas: [] },
 ]
 export const cuponsRecentes = async () => [
-  { id: 'k1', estado: 'LANCADO', emitente_nome: 'Atacadão', valor_a_pagar: 312.4, pedido_sischef: '165304322', criado_em: dia(0) + 'T11:00:00Z', atualizado_em: dia(0) + 'T11:05:00Z', motivo: null, teste: false, itens: [] },
+  { id: 'k1', estado: 'LANCADO', emitente_nome: 'Atacadão', valor_a_pagar: 312.4, pedido_sischef: '100000001', criado_em: dia(0) + 'T11:00:00Z', atualizado_em: dia(0) + 'T11:05:00Z', motivo: null, teste: false, itens: [] },
   { id: 'k2', estado: 'REVISAR', emitente_nome: 'Padaria Sol', valor_a_pagar: 87.9, pedido_sischef: null, criado_em: dia(-1) + 'T15:00:00Z', motivo: 'fornecedor não encontrado no SisChef', teste: false, itens: [] },
 ]
 export const cuponsExcluidos = async () => []
