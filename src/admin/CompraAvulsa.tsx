@@ -5,16 +5,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import * as api from '../lib/api'
 import { formatarDataHora, formatarReais } from '../lib/regras'
-import { CONTAS_PIX, CONTA_DINHEIRO, CONTA_TESOURARIA, FORMAS } from '../cupom/formasPagamento'
+import { FORMAS } from '../cupom/formasPagamento'
 import type { CupomRecente, EstadoCupom, FormaCupom, PagamentoCupom, ProdutoCatalogo } from '../lib/tipos'
 import DetalheLancamento from '../components/DetalheLancamento'
-import { buscarProdutos, rotuloUnidade } from './associacaoRegras'
-import CadastrarFornecedor from './CadastrarFornecedor'
-import { ProdutoNaoCadastrado } from './CadastrarProduto'
-import { ACOES_PRODUTO } from './acoesProduto'
-import { buscarFornecedores, nomeDoConhecido, type FornecedorConhecido } from './fornecedorBusca'
+import { EscolhaContaPix, EtapaFornecedor, EtapaItens, linhaVazia, montarPagamento, novoId, type Linha } from './EtapasCompra'
+import { nomeDoConhecido, type FornecedorConhecido } from './fornecedorBusca'
 import { formatarCnpj, nomeDoFornecedor } from './fornecedorRegras'
-import { faltaNaLinha, lerPreco, lerQuantidade, problemaDaCompra, totalDaLinha, totalGeral, type LinhaAvulsa } from './compraAvulsaRegras'
+import { lerPreco, lerQuantidade, problemaDaCompra, totalGeral } from './compraAvulsaRegras'
 import { unidadeDoProduto } from './unidadeEstoque'
 import { REPETIDA_PREFIXO, classeDoSeloDeEstado, ehErroRepetida, falhaDeConferirDoCupom, motivoSemRepetida, podeExcluirCupom, repetidaDoCupom } from './cupomRegras'
 import ExcluirCupom from './ExcluirCupom'
@@ -25,35 +22,14 @@ import TituloDaTela from '../components/TituloDaTela'
 import { Icone } from '../components/Icones'
 import { useNaoEnviado } from '../lib/naoEnviado'
 
-/** As ações da caixa "Cadastrar fornecedor" (rede pelo api): as mesmas do cupom. Sem cupom para reenviar (a caixa usa `aoUsar`). */
-const ACOES_FORNECEDOR = {
-  consultarCnpj: (cnpj: string) => api.consultarCnpj(cnpj),
-  cadastrar: (p: Parameters<typeof api.pedirCadastroFornecedor>[0]) => api.pedirCadastroFornecedor(p),
-  statusDoCadastro: (cnpj: string) => api.statusDoCadastroFornecedor(cnpj),
-  reenviarCupom: async () => undefined,
-}
-/** Identificador de UMA compra (o servidor deduplica por ele; o pedido de cadastro do fornecedor também o leva). */
-const novoId = (): string =>
-  globalThis.crypto?.randomUUID?.() ?? 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/[x]/g, () => Math.floor(Math.random() * 16).toString(16))
-
 const ROTULO_ESTADO: Record<EstadoCupom, string> = {
   PENDENTE: 'na fila', PROCESSANDO: 'lançando…', LANCADO: 'lançada ✓', REVISAR: 'precisa de você', TESTE: 'teste ✓', EXCLUIDO: 'excluída',
 }
 const INTERVALO_RECENTES_MS = 30_000
 
-/** Monta o pagamento a partir dos botões; null = ainda incompleto (PIX sem banco/empresa). */
-function montarPagamento(forma: FormaCupom | null, contaPix: string | null): PagamentoCupom | null {
-  if (forma === 'sem_cartao') return { forma: 'sem_cartao' }
-  if (forma === 'dinheiro') return { forma: 'dinheiro', conta: CONTA_DINHEIRO }
-  if (forma === 'tesouraria') return { forma: 'tesouraria', conta: CONTA_TESOURARIA }
-  if (forma === 'pix') return contaPix ? { forma: 'pix', conta: contaPix } : null
-  return null
-}
 const rotuloForma = (p: PagamentoCupom): string =>
   p.forma === 'sem_cartao' ? 'sem cartão (só estoque, sem financeiro)' : p.forma === 'pix' ? 'PIX' : p.forma === 'dinheiro' ? 'dinheiro à vista' : 'tesouraria à vista'
 
-interface Linha extends LinhaAvulsa { chave: number; busca: string }
-const linhaVazia = (chave: number): Linha => ({ chave, produtoId: null, quantidade: '', preco: '', busca: '' })
 const mensagem = (e: unknown): string => (e instanceof Error && e.message ? e.message : 'Não consegui enviar agora. Tente de novo.')
 
 export default function CompraAvulsa() {
@@ -175,124 +151,22 @@ export default function CompraAvulsa() {
               onClick={() => { setForma(f.forma); setContaPix(null); setConfirmando(false); setFormaMexida(true) }}>{f.rotulo}</button>
           ))}
         </div>
-        {forma === 'pix' && (
-          <>
-            <p className="sub">Banco e empresa do PIX</p>
-            <div className="chips" role="group" aria-label="Banco e empresa do PIX">
-              {CONTAS_PIX.map((c) => (
-                <button key={c.conta} type="button" className={`chip${contaPix === c.conta ? ' ativo' : ''}`} aria-pressed={contaPix === c.conta} disabled={enviando}
-                  onClick={() => { setContaPix(c.conta); setConfirmando(false); setFormaMexida(true) }}>{c.rotulo}</button>
-              ))}
-            </div>
-          </>
-        )}
+        {forma === 'pix' && <EscolhaContaPix contaPix={contaPix} desabilitado={enviando} aoEscolher={(c) => { setContaPix(c); setConfirmando(false); setFormaMexida(true) }} />}
         {forma === 'sem_cartao' && <p className="sub" data-testid="aviso-sem-financeiro">Só dá entrada no estoque: nada vai para o financeiro do SisChef.</p>}
         {(forma === 'dinheiro' || forma === 'tesouraria' || forma === 'pix') && <p className="sub" data-testid="aviso-com-financeiro">Entra no estoque e no financeiro, pago à vista hoje.</p>}
       </div>
 
       <div className="etapa">
         <div className="grupo">2 · Fornecedor</div>
-        {fornecedor ? (
-          <p className="escolhido" data-testid="fornecedor-escolhido"><b>{nomeDoConhecido(fornecedor)}</b>
-            <span className="un"> · CNPJ {formatarCnpj(fornecedor.cnpj)}</span>{' '}
-            <button type="button" className="link" disabled={enviando} onClick={() => { setFornecedor(null); setBuscaForn(''); setConfirmando(false) }}>Trocar</button>
-          </p>
-        ) : cadastrando ? (
-          <CadastrarFornecedor cupom={{ id: envioId, motivo: null }} acoes={ACOES_FORNECEDOR} aoReenviar={() => undefined} aoVoltar={() => setCadastrando(false)}
-            aoUsar={(f) => { setFornecedor({ cnpj: f.cnpj, razao: f.razao, fantasia: f.fantasia }); setCadastrando(false); setConfirmando(false) }} />
-        ) : (
-          <>
-            <label>Digite o nome ou o CNPJ do fornecedor
-              <input type="text" value={buscaForn} placeholder="ex.: atacadão" autoComplete="off" onChange={(e) => setBuscaForn(e.target.value)} data-testid="busca-fornecedor" />
-            </label>
-            {(() => {
-              if (buscaForn.trim() === '') return null
-              if (conhecidos === null) return <p className="sub">Carregando os fornecedores…</p>
-              const achados = buscarFornecedores(conhecidos, buscaForn)
-              return achados.length > 0 ? (
-                <ul className="achados" data-testid="achados-fornecedor">
-                  {achados.map((f) => (
-                    <li key={f.cnpj}>
-                      <button type="button" onClick={() => { setFornecedor(f); setBuscaForn(''); setConfirmando(false) }}>
-                        {nomeDoConhecido(f)}{f.fantasia && f.razao ? ` — ${f.razao}` : ''} · CNPJ {formatarCnpj(f.cnpj)}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              ) : <p className="amarelo" data-testid="fornecedor-nao-achado">Não achei esse fornecedor entre os que o app conhece.</p>
-            })()}
-            <button type="button" className="botao secundario" onClick={() => setCadastrando(true)} data-testid="cadastrar-fornecedor-novo">Fornecedor novo: cadastrar</button>
-          </>
-        )}
+        <EtapaFornecedor fornecedor={fornecedor} buscaForn={buscaForn} conhecidos={conhecidos} cadastrando={cadastrando} envioId={envioId} enviando={enviando}
+          aoBuscar={setBuscaForn} aoEscolher={(f) => { setFornecedor(f); setBuscaForn(''); setCadastrando(false); setConfirmando(false) }}
+          aoTrocar={() => { setFornecedor(null); setBuscaForn(''); setConfirmando(false) }} aoCadastrar={() => setCadastrando(true)} aoVoltarDoCadastro={() => setCadastrando(false)} />
       </div>
 
       <div className="etapa">
         <div className="grupo">3 · Itens</div>
-        <ul className="itens-avulsa">
-          {linhas.map((l, i) => {
-            const p = produtoDe(l.produtoId)
-            const un = p?.unidade ? rotuloUnidade(p.unidade) : ''
-            const achados = l.produtoId === null && catalogo ? buscarProdutos(catalogo, l.busca).itens : []
-            const t = totalDaLinha(l)
-            const falta = faltaNaLinha(l)
-            return (
-              <li key={l.chave} data-testid="linha-avulsa">
-                <div className="linha-topo"><b>Item {i + 1}</b>
-                  <button type="button" className="link" disabled={enviando} onClick={() => remover(l.chave)} aria-label={`Tirar o item ${i + 1}`}>Tirar</button>
-                </div>
-                {l.produtoId === null ? (
-                  <>
-                    <label>Produto
-                      <input type="text" value={l.busca} placeholder="Digite o nome do produto" autoComplete="off" onChange={(e) => mudar(l.chave, { busca: e.target.value })} data-testid="busca-produto" />
-                    </label>
-                    {l.busca.trim() !== '' && (
-                      catalogo === null ? (
-                        catalogoFalhou ? (
-                          <>
-                            <p className="erro" role="alert">Não consegui carregar a lista de produtos. Confira a internet e toque em “Tentar de novo”.</p>
-                            <button type="button" className="botao secundario" onClick={carregarCatalogo} data-testid="tentar-lista-produtos">Tentar de novo</button>
-                          </>
-                        ) : <p className="sub">Carregando a lista de produtos…</p>
-                      ) : (
-                        <>
-                          {achados.length > 0 && (
-                            <ul className="achados" data-testid="achados">
-                              {achados.map((a) => (
-                                <li key={a.produto_id}>
-                                  <button type="button" onClick={() => mudar(l.chave, { produtoId: a.produto_id, busca: '', unidade: a.unidade })}>{a.nome}{a.unidade ? ` · ${rotuloUnidade(a.unidade)}` : ''}</button>
-                                </li>
-                              ))}
-                            </ul>
-                          )}
-                          {/* sem resultado: aviso + botão; com resultados: só o botão discreto, sempre à mão (pedido do Ivan, 13/10) */}
-                          <ProdutoNaoCadastrado descricaoDoItem={l.busca} acoes={ACOES_PRODUTO} origem={{ tipo: 'avulsa', item: i }} discreto={achados.length > 0}
-                            aoUsar={(novo) => { setCatalogo((c) => [...(c ?? []).filter((x) => x.produto_id !== novo.produto_id), novo]); mudar(l.chave, { produtoId: novo.produto_id, busca: '', unidade: novo.unidade }) }} />
-                        </>
-                      )
-                    )}
-                  </>
-                ) : (
-                  <p className="escolhido" data-testid="produto-escolhido"><b>{p?.nome ?? `Produto ${l.produtoId}`}</b>{un && <span className="un"> · entra em {un}</span>}{' '}
-                    <button type="button" className="link" disabled={enviando} onClick={() => mudar(l.chave, { produtoId: null })}>Trocar</button></p>
-                )}
-                {l.produtoId !== null && (
-                  <div className="par">
-                    <label>Quantidade{un ? ` (em ${un})` : ''}
-                      <input type="text" inputMode="decimal" placeholder="0" value={l.quantidade} autoComplete="off" onChange={(e) => mudar(l.chave, { quantidade: e.target.value })} data-testid="quantidade-avulsa" />
-                    </label>
-                    <label>Preço{un ? ` por ${un} (R$)` : ' (R$)'}
-                      <input type="text" inputMode="decimal" placeholder="0,00" value={l.preco} autoComplete="off" onChange={(e) => mudar(l.chave, { preco: e.target.value })} data-testid="preco-avulsa" />
-                    </label>
-                  </div>
-                )}
-                {l.produtoId !== null && (
-                  <p className="sub" data-testid="total-linha">{t !== null && falta === '' ? <>Total do item: <b>{formatarReais(t)}</b></> : `Falta: ${falta}.`}</p>
-                )}
-              </li>
-            )
-          })}
-        </ul>
-        <button type="button" className="botao secundario" onClick={adicionar} disabled={enviando} data-testid="adicionar-item">+ Adicionar outro item</button>
+        <EtapaItens linhas={linhas} catalogo={catalogo} catalogoFalhou={catalogoFalhou} enviando={enviando} carregarCatalogo={carregarCatalogo}
+          aoCadastrarProduto={(novo) => setCatalogo((c) => [...(c ?? []).filter((x) => x.produto_id !== novo.produto_id), novo])} mudar={mudar} adicionar={adicionar} remover={remover} />
       </div>
 
       <div className="etapa resumo-avulsa">
