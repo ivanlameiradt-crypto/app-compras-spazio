@@ -953,3 +953,36 @@ div.secao { display: block; width: auto; background: none; border: 0; border-top
 .acoes-botoes { display: flex; flex-wrap: wrap; gap: 10px; }
 .produto-nao-cadastrado .botao.medio { width: 100%; }
 .botao.medio:disabled { background: var(--v-neutro-fundo); color: var(--v-neutro); border: 2px solid var(--v-linha); cursor: not-allowed; }
+/* Tamanhos para celular (03/12/2026, mesma medida do app do entregador): ~20% menor; todo alvo de toque continua com pelo menos 48 px. */
+body { font-size: 16px; }
+h1 { font-size: 24px; }
+h2 { font-size: 21px; }
+h3 { font-size: 18px; }
+.titulo-barra { font-size: 22px; }
+.botao { font-size: 17px; min-height: 48px; padding: 0 16px; border-radius: 12px; }
+.botao.grande { min-height: 52px; font-size: 18px; }
+.botao.secundario { font-size: 16px; min-height: 48px; }
+.botao.medio { min-height: 48px; font-size: 16px; }
+.botao-arquivo, .botao-filtros { min-height: 48px; font-size: 16px; }
+input:not([type='checkbox']):not([type='radio']):not([type='file']), select, textarea { min-height: 48px; }
+.busca-campo input { min-height: 48px; }
+.acoes-item .botao { min-height: 48px; font-size: 16px; }
+.cartao-tarja > .acoes button { min-height: 48px; font-size: 15px; }
+.receber > .botao { min-height: 52px; font-size: 18px; }
+.botao-linha { font-size: 16px; padding: 14px; min-height: 48px; }
+.botao-linha b { font-size: 18px; }
+.item-receber .nome { font-size: 18px; }
+.item-receber > label input { font-size: 22px; min-height: 48px; }
+.nome { font-size: 16px; }
+.grupo { font-size: 17px; }
+.grade a { min-height: 88px; padding: 14px; font-size: 16px; }
+.item { min-height: 60px; }
+.recente-linha, .cupom details.nota-recolhivel > summary.nota-titulo { min-height: 48px; }
+.menu-pessoa-lista .link-claro, .mais-destinos a { min-height: 48px; font-size: 16px; }
+.valor, .kpi b, .situacao b, .cartao.principal .valor, [data-testid='total-geral'] b, [data-testid='total-linha'] b { font-size: 26px; }
+.resumo-pedidos { font-size: 16px; }
+.folha-topo { min-height: 56px; }
+.instalar-intro, .passos { font-size: 16px; }
+@media (min-width: 1024px) {
+  .barra-abas a, .barra-abas .mais-destinos a, .recolher-menu { min-height: 48px; font-size: 16px; }
+}
