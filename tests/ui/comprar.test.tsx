@@ -168,7 +168,7 @@ describe('Comprar', () => {
     m.semanaEmCompra.mockRejectedValue(new Error('Failed to fetch'))
     render(<Comprar usuario={joao} />)
     expect(await screen.findByText('1 de 2 itens')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /fechar compra desta loja/i })).not.toBeDisabled()
+    expect(screen.getByRole('button', { name: /^fechar compra/i })).not.toBeDisabled()
   })
 
   it('fila esvaziada em segundo plano (fora do enviarOp) não perde a marca já feita', async () => {
@@ -272,7 +272,7 @@ describe('Comprar', () => {
     abrirCompra()
     m.linhasDaSemana.mockResolvedValue([linha({ compra_id: 'c1', item_semana_id: 1, qtd: 52, preco_unit: 2.79 })])
     render(<Comprar usuario={joao} />)
-    await userEvent.click(await screen.findByRole('button', { name: /fechar compra desta loja/i }))
+    await userEvent.click(await screen.findByRole('button', { name: /^fechar compra/i }))
     expect(screen.getByLabelText('Total pago')).toHaveValue('145,08')
     await userEvent.click(screen.getByLabelText('Com nota'))
     await userEvent.click(screen.getByRole('button', { name: 'Enviar para aprovação' }))
@@ -289,7 +289,7 @@ describe('Comprar', () => {
     m.enviarOp.mockImplementation(async (op) => { await enfileirar(op) }) // a fila real fica com o fechar_compra
     m.executarOp.mockRejectedValue(new ErroRede('sem internet'))
     render(<Comprar usuario={joao} />)
-    await userEvent.click(await screen.findByRole('button', { name: /fechar compra desta loja/i }))
+    await userEvent.click(await screen.findByRole('button', { name: /^fechar compra/i }))
     await userEvent.click(screen.getByLabelText('Com nota'))
     await userEvent.click(screen.getByRole('button', { name: 'Enviar para aprovação' }))
     expect(await screen.findByText(/será enviada para aprovação quando a internet voltar/i)).toBeInTheDocument()
@@ -302,7 +302,7 @@ describe('Comprar', () => {
     m.enviarOp.mockImplementation(async (op) => { await enfileirar(op) })
     m.executarOp.mockRejectedValue(new Error('compra não encontrada')) // erro definitivo: sai da fila para os erros
     render(<Comprar usuario={joao} />)
-    await userEvent.click(await screen.findByRole('button', { name: /fechar compra desta loja/i }))
+    await userEvent.click(await screen.findByRole('button', { name: /^fechar compra/i }))
     await userEvent.click(screen.getByLabelText('Com nota'))
     await userEvent.click(screen.getByRole('button', { name: 'Enviar para aprovação' }))
     expect(await screen.findByText('Não foi possível fechar a compra: compra não encontrada')).toBeInTheDocument()
@@ -313,7 +313,7 @@ describe('Comprar', () => {
     abrirCompra()
     m.linhasDaSemana.mockResolvedValue([linha({ compra_id: 'c1', item_semana_id: 1, qtd: 52, preco_unit: 2.79 })])
     render(<Comprar usuario={joao} />)
-    await userEvent.click(await screen.findByRole('button', { name: /fechar compra desta loja/i }))
+    await userEvent.click(await screen.findByRole('button', { name: /^fechar compra/i }))
     const total = screen.getByLabelText('Total pago')
     await userEvent.clear(total)
     await userEvent.type(total, '1.250')
@@ -324,7 +324,7 @@ describe('Comprar', () => {
     abrirCompra()
     m.linhasDaSemana.mockResolvedValue([linha({ compra_id: 'c1', item_semana_id: 1, qtd: 1, preco_unit: 1 })])
     render(<Comprar usuario={joao} />)
-    await userEvent.click(await screen.findByRole('button', { name: /fechar compra desta loja/i }))
+    await userEvent.click(await screen.findByRole('button', { name: /^fechar compra/i }))
     expect(screen.getByRole('button', { name: 'Enviar para aprovação' })).toBeDisabled()
   })
 
@@ -334,7 +334,7 @@ describe('Comprar', () => {
     let liberarFoto: (b: Blob) => void = () => {}
     mFoto.reduzirFoto.mockReturnValue(new Promise<Blob>((r) => { liberarFoto = r }))
     render(<Comprar usuario={joao} />)
-    await userEvent.click(await screen.findByRole('button', { name: /fechar compra desta loja/i }))
+    await userEvent.click(await screen.findByRole('button', { name: /^fechar compra/i }))
     await userEvent.click(screen.getByLabelText('Com nota'))
     const arquivo = new File([new Uint8Array(10)], 'cupom.jpg', { type: 'image/jpeg' })
     await userEvent.upload(screen.getByLabelText(/foto do cupom/i), arquivo)
@@ -393,7 +393,7 @@ describe('Comprar', () => {
       m.linhasDaSemana.mockResolvedValue([linha({ compra_id: 'A', item_semana_id: 1, qtd: 52, preco_unit: 2.79 })])
       m.minhaCompraAberta.mockResolvedValue(abertaNoServidor('A', 'ATACADÃO')) // o servidor ainda não recebeu o fechar
       render(<Comprar usuario={joao} />)
-      await userEvent.click(await screen.findByRole('button', { name: /fechar compra desta loja/i }))
+      await userEvent.click(await screen.findByRole('button', { name: /^fechar compra/i }))
       await userEvent.click(screen.getByLabelText('Com nota'))
       await comRecargaDepois(() => userEvent.click(screen.getByRole('button', { name: 'Enviar para aprovação' })))
       expect(screen.getByText('Em que loja você está?')).toBeInTheDocument()
