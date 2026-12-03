@@ -313,7 +313,7 @@ export default function Lancamentos({ usuario }: { usuario: Usuario }) {
               <strong className="valor">{formatarReais(Number(c.total_pago ?? 0))}</strong>
             </div>
             <div className="sub">
-              {c.itens} itens ·{' '}
+              {c.itens} {c.itens === 1 ? 'item' : 'itens'} ·{' '}
               <span className="pill neutro com-desenho"><Icone nome={c.com_nota ? 'fiscal' : 'fechar'} tamanho={16} />{c.com_nota ? 'Com nota' : 'Sem nota'}</span>
             </div>
             <p className="sub o-que-fazer">{c.status === 'aprovada' ? 'Falta marcar como lançada, depois de lançar no SisChef.' : 'Confira os itens e toque em Aprovar.'}</p>

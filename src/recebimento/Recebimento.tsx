@@ -43,7 +43,7 @@ export default function Receber({ usuario }: { usuario: Usuario }) {
             <li key={p.cotacao_id}>
               <button className="botao-linha" onClick={() => setSel(p)}>
                 <b>{p.vendedor}</b> · pedido de {diaCurto(p.confirmado_local.slice(0, 10))} {ddmm(p.confirmado_local.slice(0, 10))}
-                {' '}· {p.itens.length} itens
+                {' '}· {p.itens.length} {p.itens.length === 1 ? 'item' : 'itens'}
                 {p.entrega_prevista && <> · entrega prevista {diaCurto(p.entrega_prevista)} {ddmm(p.entrega_prevista)}</>}
                 {atrasado && <span className="atrasado"> · atrasado</span>}
                 {parcial && <span> · chegou parte em {ddmm(parcial.recebido_local.slice(0, 10))} ({parcial.quem})</span>}

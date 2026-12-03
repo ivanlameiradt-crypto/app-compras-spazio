@@ -745,7 +745,8 @@ p.sub.vazio { padding: 16px; }
 .cartao-tarja > .miolo { padding: 12px 16px; min-width: 0; }
 .cartao-tarja > .acoes { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); border-top: 1px solid var(--linha); }
 .cartao-tarja > .acoes button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; padding: 6px 10px; border: 0; border-right: 1px solid var(--linha); background: none; color: var(--texto); font: inherit; font-size: 16px; font-weight: 700; line-height: 1.15; text-align: center; cursor: pointer; }
-.cartao-tarja > .acoes button.principal { font-weight: 800; }
+.cartao-tarja > .acoes button.principal { font-weight: 800; background: var(--marca); color: var(--marca-texto); border-color: var(--marca); }
+.cartao-tarja > .acoes button.principal:disabled { background: var(--v-neutro-fundo); color: var(--v-neutro); border: 2px solid var(--v-linha); }
 .cartao-tarja > .acoes button:disabled { color: var(--v-neutro); cursor: not-allowed; }
 .cartao-tarja .o-que-fazer { margin: 4px 0; }
 
