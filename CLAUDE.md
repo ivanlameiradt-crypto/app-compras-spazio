@@ -36,3 +36,17 @@ O manual de marca desta pasta continua valendo para a marca. Para telas, siga SE
 - `revisor-design`: quando mexer em tela. Compara com o MANUAL-VISUAL.md.
 
 Quem constrói não confere o próprio trabalho: ao terminar uma mudança, chame o testador (e o revisor de segurança antes de publicar) e mostre ao Ivan o relatório deles.
+
+## Ordens da central
+- As ordens do Ivan para este app ficam em `C:\Users\ivanl\OneDrive\claude nuvem\app-principal\central\ordens\<app>\` (tk, comprar, delivery, assistente ou notanf). O comando `/ordens` faz a próxima.
+- Só a conversa deste app mexe no app. Uma ordem de cada vez, nunca duas conversas ao mesmo tempo.
+- Construir à parte, com ponto de volta. Publicar só com "Pode publicar: SIM" escrito na ordem (quem escreve é a Central), mesmo que haja autorização antiga para publicar sozinho.
+- Retorno com prova: testador sempre; visual se mexeu em tela; integração se outro app lê; segurança antes de publicar.
+- Nada publicado das 17h à meia-noite (Delivery: até 00h30).
+- Dinheiro, nota fiscal, dados de clientes, banco ou servidor: segurança obrigatória, e o "pode" só depois do parecer.
+
+## Como falar com o Ivan
+- Pergunta para autorizar: até 3 linhas (o que vai fazer; o que muda para a loja; responda "pode" ou "não"). Uma por vez.
+- Conclusão: até 5 linhas, em Feito / Falta / Preciso de você.
+- Sem palavra técnica (ou explique entre parênteses). O detalhe vai para os arquivos.
+- Se ele precisar ir a outra conversa: qual abrir, o que colar e o que vai ver.
