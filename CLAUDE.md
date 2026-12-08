@@ -32,6 +32,7 @@ O manual de marca desta pasta continua valendo para a marca. Para telas, siga SE
 
 ## Agentes (ajudantes) para usar aqui
 - `testador-de-apps`: depois de qualquer mudança e antes de publicar. Testa como o comprador e o administrador usam e lista o que quebrou.
+- `revisor-de-integracao`: quando mudar algo que outro app ou o App Gestão lê, e antes de publicar o App Gestão.
 - `revisor-de-seguranca`: antes de juntar qualquer coisa na `main` (que publica), e sempre que mexer em login, permissões ou regras do banco.
 - `revisor-design`: quando mexer em tela. Compara com o MANUAL-VISUAL.md.
 
