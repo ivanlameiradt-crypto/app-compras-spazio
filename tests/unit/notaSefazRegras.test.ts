@@ -1,4 +1,5 @@
 import {
+  listaParadaDesde,
   FORMA_PADRAO, bloqueiosDaNota, formaInicial, formaLembrada, formaValida, lembrarForma, precisaEscolherForma, rotuloForma, textoDoEstado,
   traduzirMotivo, formaNaoProvada, lancandoPresa, MINUTOS_PRESA, formaPadraoDoFornecedor, podeVirMarcada, parseValorBr, formatarValorBr, validarParcelasDigitadas, linhasIniciais, precisaDigitarParcelas, FORNECEDORES_XML_SEM_PAGAMENTO, prontidaoDaNota, resumoFinanceiro, fornecedorAprendido, NOTAS_PARA_APRENDER,
   podeDescartar, motivoDoDescarte, descartadaVoltouComItens, MOTIVO_SEM_ITENS, itemAssociado, decisaoDoItem,
@@ -710,5 +711,23 @@ describe('fardo "SIX PACK" e itens no mesmo produto (Mateus NF 90049, 28/10/2026
     expect(itensNoMesmoProduto(six({ associacoes_app: {} }))).toEqual([])
     const semNumero = nota({ itens: [{ descricao: 'A', qtd: 1, unidade_sischef: 'UN', produto_id: 5, associacao: 'sischef' }, { descricao: 'B', qtd: 1, unidade_sischef: 'UN', produto_id: 5, associacao: 'sischef' }] })
     expect(itensNoMesmoProduto(semNumero)).toEqual([])
+  })
+})
+
+// Aviso de lista parada (12/12/2026): a leitura do robô falhou um dia inteiro e o app continuou mostrando nota já lançada, sem avisar.
+describe('lista parada', () => {
+  const em = (belem: string) => new Date(`${belem}:00-03:00`)
+  const iso = (belem: string) => em(belem).toISOString()
+  it('em dia: a última leitura cobre o último horário (07h55, 12h55, 17h55, com 1 hora de folga)', () => {
+    expect(listaParadaDesde(iso('2026-12-11T12:57'), em('2026-12-11T18:30'))).toBeNull() // a das 17h55 ainda está na folga
+    expect(listaParadaDesde(iso('2026-12-11T17:58'), em('2026-12-12T08:30'))).toBeNull() // de madrugada vale a da véspera
+    expect(listaParadaDesde(iso('2026-12-12T16:35'), em('2026-12-12T17:00'))).toBeNull() // leitura pedida à mão
+  })
+  it('parada: passou um horário (mais a folga) sem leitura', () => {
+    expect(listaParadaDesde(iso('2026-12-11T12:57'), em('2026-12-11T19:00'))).toBe(iso('2026-12-11T12:57'))
+    expect(listaParadaDesde(iso('2026-12-11T17:58'), em('2026-12-12T09:00'))).toBe(iso('2026-12-11T17:58'))
+  })
+  it('sem registro de leitura não acusa nada', () => {
+    expect(listaParadaDesde(null, em('2026-12-12T09:00'))).toBeNull()
   })
 })
