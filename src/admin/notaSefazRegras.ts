@@ -970,3 +970,17 @@ export function podeTerminarPedido(nota: Pick<NotaSefazLista, 'lancamento_estado
   if (Array.isArray(nota.parcelas_manuais) && nota.parcelas_manuais.length > 0) return false
   return Array.isArray(nota.parcelas) && nota.parcelas.length > 0
 }
+
+/** Horários (hora de Belém) em que o robô lê as notas no SisChef, em minutos do dia: 07h55, 12h55 e 17h55; e a folga para a leitura chegar. */
+const HORARIOS_DE_LEITURA = [7 * 60 + 55, 12 * 60 + 55, 17 * 60 + 55]
+const FOLGA_DA_LEITURA_MIN = 60
+
+/** A data da última leitura quando a lista está parada (passou um horário de leitura, mais a folga, sem leitura nova); null = em dia ou sem registro. */
+export function listaParadaDesde(lidaEm: string | null, agora: Date = new Date()): string | null {
+  if (!lidaEm) return null
+  const BELEM = -3 * 3600_000 // Belém não tem horário de verão
+  const limite = agora.getTime() + BELEM - FOLGA_DA_LEITURA_MIN * 60_000
+  const dia = Math.floor(limite / 86_400_000) * 86_400_000
+  const passados = [dia - 86_400_000, dia].flatMap((d) => HORARIOS_DE_LEITURA.map((m) => d + m * 60_000)).filter((h) => h <= limite)
+  return new Date(lidaEm).getTime() + BELEM < Math.max(...passados) ? lidaEm : null
+}

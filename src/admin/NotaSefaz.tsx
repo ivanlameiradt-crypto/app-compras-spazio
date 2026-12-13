@@ -34,7 +34,7 @@ import {
   formaInicial, formaNaoProvada, FORNECEDORES_XML_SEM_PAGAMENTO, bloqueioDeProduto, decisaoDoItem, descartadaVoltouComItens, guardarRascunhoDasParcelas,
   limparRascunhoDasParcelas, rascunhoDasParcelas, formaPadraoDoFornecedor, formatarValorBr, fornecedorAprendido, itemAssociado, lancandoPresa, lembrarForma, quemEstaLancando,
   linhasIniciais, motivoDoDescarte, parseValorBr, dividirEmParcelas, pendenciasParaLancar, podeDescartar, precisaDigitarParcelas, prontidaoDaNota, resumoFinanceiro, rotuloForma,
-  textoDoEstado, freteAberto, traduzirMotivo, validarParcelasDigitadas, ehPagamentoSemanal, planoSemanal, decisaoCompleta, itemPedeAcao, itemPedeConversao, conversaoDeItemAssociado,
+  textoDoEstado, listaParadaDesde, freteAberto, traduzirMotivo, validarParcelasDigitadas, ehPagamentoSemanal, planoSemanal, decisaoCompleta, itemPedeAcao, itemPedeConversao, conversaoDeItemAssociado,
   etiquetaDaNota, itensNoMesmoProduto, parouPorXmlNaoLido, passageiroDaNota, planoTirarConversao, planoConversaoSugerida, planoBoletosDaNota, planoFormaLembrada, type LinhaParcela, type PlanoSemanal, type ResultadoParcelas,
 } from './notaSefazRegras'
 import TituloDaTela from '../components/TituloDaTela'
@@ -1139,6 +1139,7 @@ export default function NotaSefaz() {
   const [seguidas, setSeguidas] = useState<Record<string, number>>({}) // notas seguidas em boleto por CNPJ (fornecedor aprendido)
   const [falha, setFalha] = useState(false)
   const [carregando, setCarregando] = useState(true)
+  const [ultimaLeitura, setUltimaLeitura] = useState<string | null>(null) // quando o robô leu as notas no SisChef pela última vez
   const pedidoDeCarga = useRef(0) // número da carga mais nova das notas
   const cargaAVistaPendente = useRef(false) // há uma carga não silenciosa (a primeira ou a do botão) ainda sem resposta aplicada
   const [expandido, setExpandido] = useState<string | null>(null) // qual lançada está aberta mostrando o detalhe
@@ -1191,6 +1192,9 @@ export default function NotaSefaz() {
     const aprendidos = Promise.resolve(api.lancamentosSeguidosEmBoleto()).catch(() => ({}))
     // As descartadas também são só um complemento: se a leitura delas falhar, a lista de notas a lançar segue normal.
     const descartadasLidas = Promise.resolve(api.notasDescartadas()).catch(() => [] as NotaSefazLista[])
+    // Só para o aviso de lista parada: se falhar, a tela segue sem ele.
+    void Promise.resolve().then(() => api.ultimaLeituraNotas())
+      .then((u) => { if (aMaisNova()) setUltimaLeitura(u?.lida_em ?? null) }).catch(() => undefined)
     return Promise.all([api.notasALancar(), api.notasLancadas(), padrao, aprendidos, descartadasLidas])
       .then(([a, l, p, s, d]) => {
         if (!aMaisNova()) return
@@ -1289,6 +1293,12 @@ export default function NotaSefaz() {
     <section className="coluna cupom">
       <TituloDaTela>Lançamento fiscal</TituloDaTela>
       <p className="sub">Modo: eu disparo — você confere e manda lançar (o automático vem depois).</p>
+
+      {listaParadaDesde(ultimaLeitura) && (
+        <div className="erro" role="alert" data-testid="lista-parada">
+          Lista parada: a última leitura do SisChef foi em {formatarDataHora(ultimaLeitura!)}. Pode aparecer nota que já foi lançada — confira no SisChef antes de lançar.
+        </div>
+      )}
 
       <div className="grupo">Notas a lançar</div>
       {falha && (
