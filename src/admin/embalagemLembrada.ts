@@ -2,7 +2,7 @@
 // vêm em 1 unidade da nota ("6 UN" na nota = 6 fardos de 6 latas, produto em lata) e aplica sozinho na nota seguinte; a tabela dele é public.nfe_aprendizado. Aqui ficam as regras
 // puras (sem rede nem React) que ligam um item da nota à linha que o robô lembra e dizem o que a tela mostra: o casamento pela chave, o texto "visto em 2 notas" e qual dos
 // avisos vale. A tela só MOSTRA e deixa o Ivan corrigir ou esquecer; quem aprende e quem aplica é o robô.
-import { quantidadeNoEstoque } from './associacaoRegras'
+import { quantidadeAntesDaConversao, quantidadeNoEstoque } from './associacaoRegras'
 import { codForDoItem } from './notaSefazRegras'
 import type { ItemNotaSefaz, NfeAprendizado, NotaSefazLista } from '../lib/tipos'
 
@@ -70,4 +70,4 @@ export function situacaoDaMemoria(item: ItemNotaSefaz, linha: NfeAprendizado | n
 }
 
 /** Quanto entra no estoque se o robô aplicar a linha lembrada à quantidade que a tela mostra para o item (null = sem quantidade legível). */
-export const entraComALembrada = (item: ItemNotaSefaz, linha: Pick<NfeAprendizado, 'fator'>): number | null => quantidadeNoEstoque(item.qtd, linha.fator)
+export const entraComALembrada = (item: ItemNotaSefaz, linha: Pick<NfeAprendizado, 'fator'>): number | null => quantidadeNoEstoque(quantidadeAntesDaConversao(item, linha.fator).qtd, linha.fator)

@@ -505,6 +505,8 @@ export interface NotaSefazLista {
   lancada_em: string | null
   nf_sischef: string | null
   itens: ItemNotaSefaz[]
+  /** O frete que o arquivo da nota traz (vFrete), já dentro do total; null/ausente = XML não lido ou sem frete. */
+  v_frete?: number | null
   /** Colunas da migração 20261206000001 (podem faltar enquanto ela não estiver aplicada). */
   forma_pagamento?: string | null
   lancamento_estado?: EstadoLancamentoNfe | null

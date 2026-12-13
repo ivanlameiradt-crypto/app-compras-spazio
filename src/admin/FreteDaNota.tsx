@@ -4,7 +4,7 @@
 import { useMemo, useState } from 'react'
 import { formatarReais } from '../lib/regras'
 import type { FreteDaNotaConfirmado } from '../lib/tipos'
-import { TIPOS_DE_FRETE, TIPO_DE_FRETE_PADRAO, lerFrete, ratearFrete, siglaDaChave, notaDeForaDoPara, unidadesDoPacote, type ItemParaRateio } from './freteRegras'
+import { TIPOS_DE_FRETE, TIPO_DE_FRETE_PADRAO, lerFrete, ratearFrete, siglaDaChave, notaDeForaDoPara, unidadesDoPacote, freteJaNaNota, type ItemParaRateio } from './freteRegras'
 
 export type FreteConfirmado = FreteDaNotaConfirmado
 
@@ -12,6 +12,8 @@ interface Props {
   chave: string
   /** O valor da nota (para o percentual quando os itens não trazem valor). */
   valorNota: number | null
+  /** O frete que o arquivo da nota já traz dentro do total (vFrete); null/0 = não traz. */
+  freteNaNota?: number | null
   /** Os itens da nota com valor e quantidade (na unidade do produto); null = a leitura ainda não trouxe os valores por item. */
   itens: ItemParaRateio[] | null
   /** "Com frete" está escolhido (a nota só pode ser lançada depois de confirmar o frete). Controlado pela nota, que também trava o "Lançar". */
@@ -35,7 +37,7 @@ function PrecoPorUnidadeSolta({ item }: { item: { descricao: string; precoFinal:
   return <b data-testid="preco-por-unidade">Preço de cada unidade (pacote de {n}): {unitario(item.precoFinal / n)} <span className="sub">= {unitario(item.precoFinal)} ÷ {n}</span></b>
 }
 
-export default function FreteDaNota({ chave, valorNota, itens, comFrete, aoTrocarModo, confirmado, aoMudar, desabilitado = false, soLeitura = false }: Props) {
+export default function FreteDaNota({ chave, valorNota, freteNaNota = null, itens, comFrete, aoTrocarModo, confirmado, aoMudar, desabilitado = false, soLeitura = false }: Props) {
   const [texto, setTexto] = useState(confirmado ? confirmado.valor.toFixed(2).replace('.', ',') : '')
   const [tipo, setTipo] = useState(confirmado?.tipo ?? TIPO_DE_FRETE_PADRAO)
   const [erro, setErro] = useState('')
@@ -45,6 +47,7 @@ export default function FreteDaNota({ chave, valorNota, itens, comFrete, aoTroca
   // Com o frete já confirmado, a conta é a do valor confirmado (o campo de digitação some): o preço unitário final fica à vista junto do botão "Lançar".
   const valorDaConta = confirmado ? confirmado.valor : valor
   const rateio = useMemo(() => (valorDaConta !== null && itens ? ratearFrete(itens, valorDaConta) : null), [valorDaConta, itens])
+  const naoSoma = freteJaNaNota(valorDaConta, freteNaNota)
   const percentual = valorDaConta !== null && valorNota ? (valorDaConta / valorNota) * 100 : null
 
   function escolherSem() {
@@ -70,7 +73,13 @@ export default function FreteDaNota({ chave, valorNota, itens, comFrete, aoTroca
   return (
     <div className="frete-nota" data-testid="frete-nota">
       <div className="grupo">Frete</div>
-      {foraDoPara && !comFrete && !confirmado && (
+      {Number(freteNaNota) > 0 && !confirmado && !naoSoma && (
+        <p className="amarelo" data-testid="frete-ja-no-total">O frete de {formatarReais(Number(freteNaNota))} já está no total desta nota. Só marque “Com frete” se você pagou outro frete à parte.</p>
+      )}
+      {comFrete && naoSoma && (
+        <p className="amarelo" data-testid="frete-nao-soma">Este frete de {formatarReais(Number(valorDaConta))} já está no total da nota: o robô não soma de novo. Se você pagou outro frete do mesmo valor à transportadora, lance esse boleto à mão.</p>
+      )}
+      {foraDoPara && !(Number(freteNaNota) > 0) && !comFrete && !confirmado && (
         <p className="sub" data-testid="aviso-fora-do-para">Nota de fora do Pará ({sigla}): o frete costuma ser pago à parte, a outra empresa. Esta nota tem frete?</p>
       )}
       <div className="escolha-frete" role="group" aria-label="Esta nota tem frete?">
@@ -78,7 +87,7 @@ export default function FreteDaNota({ chave, valorNota, itens, comFrete, aoTroca
         <button type="button" className={comFrete ? 'ativo' : ''} aria-pressed={comFrete} disabled={desabilitado} onClick={() => aoTrocarModo(true)} data-testid="com-frete">Com frete</button>
       </div>
 
-      {comFrete && confirmado && (
+      {comFrete && confirmado && !naoSoma && (
         <div className="ok" role="status" data-testid="frete-confirmado">
           ✓ Frete confirmado: <b>{formatarReais(confirmado.valor)}</b>{percentual !== null && <> ({pct(percentual)} da nota)</>}. A nota está pronta para lançar com o frete: o robô põe o valor no pedido e distribui entre os itens.{' '}
           <button type="button" className="link" disabled={desabilitado} onClick={() => aoMudar(null)} data-testid="mudar-frete">Mudar</button>
@@ -98,6 +107,12 @@ export default function FreteDaNota({ chave, valorNota, itens, comFrete, aoTroca
         </div>
       )}
 
+      {comFrete && confirmado && naoSoma && (
+        <p className="sub">
+          <button type="button" className="link" disabled={desabilitado} onClick={() => aoMudar(null)} data-testid="mudar-frete">Mudar</button>
+        </p>
+      )}
+
       {comFrete && !confirmado && (
         <>
           <label>Valor do frete (R$)
@@ -110,7 +125,7 @@ export default function FreteDaNota({ chave, valorNota, itens, comFrete, aoTroca
             </select>
           </label>
 
-          {valor !== null && (
+          {valor !== null && !naoSoma && (
             <div className="conta-frete" data-testid="conta-frete">
               {percentual !== null && <p className="sub" data-testid="percentual-frete">O frete representa <b>{pct(percentual)}</b> do valor da nota ({formatarReais(valor)} ÷ {formatarReais(valorNota ?? 0)}).</p>}
               {rateio ? (

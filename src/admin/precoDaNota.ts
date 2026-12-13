@@ -2,7 +2,7 @@
 // mostra, a conversão que o Ivan decidiu ou que o robô lembra) e pergunta à regra pura (precoForaDoNormal) se o preço por unidade de ESTOQUE se parece com o das últimas compras do produto.
 // Só funções puras. Regra de ouro: na dúvida, SEM aviso — falta o total da linha, a quantidade, o produto, a conversão que o robô pediu e ninguém informou, ou a quantidade está numa unidade e
 // o estoque em outra sem conversão (aí "R$ por CX" contra "R$ por UN" daria um aviso falso).
-import { conversaoDaDecisao, quantidadeNoEstoque } from './associacaoRegras'
+import { conversaoDaDecisao, quantidadeAntesDaConversao, quantidadeNoEstoque } from './associacaoRegras'
 import { memoriaDoItem, situacaoDaMemoria } from './embalagemLembrada'
 import { CFOPS_BONIFICACAO, conversaoDeItemAssociado, decisaoCompleta, decisaoDoItem, itemAssociado, itemPedeConversao } from './notaSefazRegras'
 import { precoAcimaDoHabitual, precoForaDoNormal, type PrecoAcimaDoHabitual, type PrecoForaDoNormal } from './precoForaDoNormal'
@@ -69,7 +69,7 @@ export function precoPorUnidadeDoItem(
     unidade = doEstoque ?? unidadeDaDecisao
   }
   if (!unidade) return null
-  const entra = quantidadeNoEstoque(it.qtd, conversao ?? 1)
+  const entra = quantidadeNoEstoque(quantidadeAntesDaConversao(it, conversao).qtd, conversao ?? 1)
   if (entra == null || !(entra > 0)) return null
   return { preco: valor / entra, unidade, produto_id: produtoId }
 }

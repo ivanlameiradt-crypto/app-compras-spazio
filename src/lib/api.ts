@@ -607,7 +607,7 @@ export async function nfesSemPedido(vendedorId: number | null, desde: string): P
   return ((data ?? []) as unknown as NfeResumo[]).map(nfeLida)
 }
 // ---------- Fase 3: aba "Lançamento de nota SEFAZ" (lê cot_nfe por RLS de admin). numeric pode chegar como texto.
-const COLUNAS_NOTA_ANTIGAS = 'chave, cnpj_emitente, emitente, numero, emissao, valor_nf, situacao, lancada_em, nf_sischef, itens'
+const COLUNAS_NOTA_ANTIGAS = 'chave, cnpj_emitente, emitente, numero, emissao, valor_nf, situacao, lancada_em, nf_sischef, itens, v_frete'
 // As colunas novas (migrações 20261206000001 e 20261207000001 — esta traz `parcelas`) só existem depois de aplicada: sem elas a leitura cai para as antigas.
 /** Até a migração do descarte (20261209000001): sem a coluna da decisão do app (20261210000001), que é a mais nova. */
 const COLUNAS_NOTA_SEM_ASSOCIACAO = `${COLUNAS_NOTA_ANTIGAS}, forma_pagamento, lancamento_estado, lancamento_motivo, lancamento_estado_em, parcelas, parcelas_manuais, descartada_em, descartada_motivo`
@@ -621,6 +621,7 @@ const COLUNAS_NOTA = `${COLUNAS_NOTA_SEM_RECUSA}, lembrado_recusado`
 const notaListaLida = (n: NotaSefazLista): NotaSefazLista => ({
   ...n,
   valor_nf: n.valor_nf == null ? null : Number(n.valor_nf),
+  v_frete: n.v_frete == null ? null : Number(n.v_frete),
   itens: Array.isArray(n.itens) ? n.itens : [],
   cnpj_emitente: n.cnpj_emitente ?? null,
   forma_pagamento: n.forma_pagamento ?? null,
