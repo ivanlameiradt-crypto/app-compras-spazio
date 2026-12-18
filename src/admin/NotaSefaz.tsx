@@ -14,7 +14,7 @@ import { cnpjDaChave, formatarCnpj, fornecedorNovoNaNota, nomeDoFornecedor } fro
 import CadastrarFornecedor from './CadastrarFornecedor'
 import { unidadeDoProduto } from './unidadeEstoque'
 import FreteDaNota, { type FreteConfirmado } from './FreteDaNota'
-import { freteGravado, type ItemParaRateio } from './freteRegras'
+import { freteGravado, freteJaNaNota, type ItemParaRateio } from './freteRegras'
 import AssociarProduto from './AssociarProduto'
 import LerBoletoPorFoto from './LerBoletoPorFoto'
 import type { BoletoLido } from './boletoRegras'
@@ -971,7 +971,7 @@ function NotaALancar({ nota, nomeExibido, padroes, seguidas, recarregar, aplicar
       {/* falta só a conversão (produto já confirmado no app) é amarelo: resolve-se aqui na caixa; o resto é vermelho */}
       {bloqueios.map((b) => <div key={b} className={b === AVISO_FALTA_CONVERSAO ? 'amarelo' : 'erro'} data-testid="bloqueio-nota">{b}</div>)}
 
-      <FreteDaNota chave={nota.chave} valorNota={nota.valor_nf} itens={itensParaFrete(nota)} comFrete={comFrete} aoTrocarModo={(v) => { setComFrete(v); if (!v) setFrete(null) }} confirmado={frete} aoMudar={setFrete} desabilitado={enviando || confirmando} soLeitura={robotOuMetade} />
+      <FreteDaNota chave={nota.chave} valorNota={nota.valor_nf} freteNaNota={nota.v_frete} itens={itensParaFrete(nota)} comFrete={comFrete} aoTrocarModo={(v) => { setComFrete(v); if (!v) setFrete(null) }} confirmado={frete} aoMudar={setFrete} desabilitado={enviando || confirmando} soLeitura={robotOuMetade} />
       {fretePendente && <div className="amarelo" data-testid="frete-pendente">Confirme o frete (ou marque “Sem frete”) para poder lançar.</div>}
 
       {soEstoque ? (
@@ -1017,7 +1017,9 @@ function NotaALancar({ nota, nomeExibido, padroes, seguidas, recarregar, aplicar
 
       {confirmando ? (
         <div className="bloco-envio">
-          <p>Vai lançar a NF {nota.numero} de {nota.emitente} — {soEstoque ? TEXTO_CONFIRMA_BONIFICACAO : `pagamento: ${rotuloForma(forma)}`}{frete && <>, com frete de {formatarReais(frete.valor)} (só entra no preço do produto, não no financeiro)</>}. Confirmar?</p>
+          <p>Vai lançar a NF {nota.numero} de {nota.emitente} — {soEstoque ? TEXTO_CONFIRMA_BONIFICACAO : `pagamento: ${rotuloForma(forma)}`}{frete && (freteJaNaNota(frete.valor, nota.v_frete)
+            ? <>, com o frete de {formatarReais(frete.valor)} que já está no total da nota (não soma de novo)</>
+            : <>, com frete de {formatarReais(frete.valor)} (só entra no preço do produto, não no financeiro)</>)}. Confirmar?</p>
           {precosFora.length > 0 && (
             <p className="amarelo" data-testid="confirmar-precos">
               Atenção: {precosFora.length === 1 ? '1 item está com o preço fora do normal' : `${precosFora.length} itens estão com o preço fora do normal`} (veja acima). Confirme só se estiver certo.

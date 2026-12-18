@@ -175,3 +175,29 @@ describe('NotaSefaz com frete', () => {
     expect(m.lancarNota).toHaveBeenCalledWith(CHAVE_SP, 'boleto')
   })
 })
+
+describe('frete que já está no total da nota (NF 39162, 12/12/2026)', () => {
+  function ComFreteNaNota() {
+    const [com, setCom] = useState(false)
+    const [frete, setFrete] = useState<FreteConfirmado | null>(null)
+    return <FreteDaNota chave={CHAVE_SP} valorNota={776.37} freteNaNota={127.4} itens={ITENS} comFrete={com} aoTrocarModo={(v) => { setCom(v); if (!v) setFrete(null) }} confirmado={frete} aoMudar={setFrete} />
+  }
+  it('avisa antes de marcar "Com frete", e não soma quando o valor digitado é o mesmo', async () => {
+    render(<ComFreteNaNota />)
+    expect(screen.getByTestId('frete-ja-no-total')).toHaveTextContent('R$ 127,40 já está no total desta nota')
+    await userEvent.click(screen.getByTestId('com-frete'))
+    await userEvent.type(screen.getByTestId('valor-frete'), '127,40')
+    expect(screen.getByTestId('frete-nao-soma')).toHaveTextContent('não soma de novo')
+    expect(screen.queryByTestId('rateio-frete')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByTestId('confirmar-frete'))
+    expect(screen.getByTestId('frete-nao-soma')).toBeInTheDocument()
+    expect(screen.queryByTestId('preco-final-frete')).not.toBeInTheDocument()
+  })
+  it('frete de outro valor (pago por fora) continua com a conta', async () => {
+    render(<ComFreteNaNota />)
+    await userEvent.click(screen.getByTestId('com-frete'))
+    await userEvent.type(screen.getByTestId('valor-frete'), '300')
+    expect(screen.getByTestId('rateio-frete')).toBeInTheDocument()
+    expect(screen.queryByTestId('frete-nao-soma')).not.toBeInTheDocument()
+  })
+})

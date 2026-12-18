@@ -22,7 +22,7 @@ import { useMemo, useState } from 'react'
 import type { AssociacaoApp, ItemNotaSefaz, NfeAprendizado, ProdutoCatalogo } from '../lib/tipos'
 import {
   CONVERSAO_CASAS, CONVERSAO_MAXIMA, avisoDoUm, buscarProdutos, conversaoDaDecisao, fardoPeloNome, formatarConversao, formatarQuantidade, leituraDaEntrada, nomeParaMostrar, parseConversao, pesoPeloNome,
-  produtoUtensilio, quantidadeNoEstoque, rotuloUnidade, situacaoConversao, sugestaoNoCatalogo, sugestaoPorPalavras, textoConversao,
+  produtoUtensilio, quantidadeAntesDaConversao, quantidadeNoEstoque, rotuloUnidade, situacaoConversao, sugestaoNoCatalogo, sugestaoPorPalavras, textoConversao,
 } from './associacaoRegras'
 import { ProdutoNaoCadastrado, type OrigemProduto } from './CadastrarProduto'
 import { ACOES_PRODUTO } from './acoesProduto'
@@ -130,7 +130,7 @@ export default function AssociarProduto({ item, n, catalogo, catalogoFalhou, aoT
   // Só com número válido e com a quantidade da nota lida. A unidade do produto é a da lista do app: quando ela não é certa (conversão "opcional": "un" é palpite pelo nome) a frase avisa
   // que o robô confere no SisChef antes de lançar; sem unidade (produto novo) a frase não inventa uma.
   const unidadeProduto = rotuloUnidade(atual?.unidade)
-  const leitura = conversao != null && atual != null ? leituraDaEntrada(item.qtd, item.unidade_sischef, conversao, atual.unidade) : null
+  const leitura = conversao != null && atual != null ? leituraDaEntrada(quantidadeAntesDaConversao(item, conversao).qtd, quantidadeAntesDaConversao(item, conversao).unidade, conversao, atual.unidade) : null
   // Ajuda curta do campo opcional quando o app conhece a unidade do produto: diz o que digitar e quando deixar vazio (o produto novo e o campo aberto pelo link, com unidades iguais, têm o texto deles)
   const ajudaCurta = atual != null && !atual.novo && situacao === 'opcional' && unidadeProduto !== ''
 
@@ -174,12 +174,13 @@ export default function AssociarProduto({ item, n, catalogo, catalogoFalhou, aoT
   // produto, a conta do que entra no estoque) e o "Editar" (pedido do Ivan, 21/10: todo item tem o botão; ele reabre o cartão — produto e conversão).
   if (decisao && !trocando && !pendente) {
     const conv = conversaoDaDecisao(decisao)
-    const entra = conv != null && decisao.unidade ? quantidadeNoEstoque(item.qtd, conv) : null
+    const base = quantidadeAntesDaConversao(item, conv).qtd
+    const entra = conv != null && decisao.unidade ? quantidadeNoEstoque(base, conv) : null
     return (
       <div className="associar-feito" data-testid="associacao-confirmada">
         <span className="confirmado">
           confirmado no app · cód. {decisao.produto_id}{conv != null && ` · ${textoConversao(item.unidade_sischef, decisao.unidade, conv)}`}
-          {entra != null && conv != null && ` · entram ${formatarQuantidade(Number(item.qtd))} × ${formatarConversao(conv)} = ${formatarQuantidade(entra)} ${rotuloUnidade(decisao.unidade)}`}
+          {entra != null && conv != null && ` · entram ${formatarQuantidade(Number(base))} × ${formatarConversao(conv)} = ${formatarQuantidade(entra)} ${rotuloUnidade(decisao.unidade)}`}
         </span>
         <button type="button" className="editar-item" onClick={() => { setErro(''); setConversaoAberta(true); setTrocando(true) }}>
           <Icone nome="lancamentos" tamanho={18} /> Editar

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import {
-  CONVERSAO_CASAS, CONVERSAO_MAXIMA, avisoDoUm, embalagemPeloNome, formatarConversao, formatarQuantidade, leituraDaEntrada, parseConversao, quantidadeNoEstoque, rotuloUnidade,
+  CONVERSAO_CASAS, CONVERSAO_MAXIMA, avisoDoUm, embalagemPeloNome, formatarConversao, formatarQuantidade, leituraDaEntrada, parseConversao, quantidadeAntesDaConversao, quantidadeNoEstoque, rotuloUnidade,
 } from './associacaoRegras'
 import type { ItemNotaSefaz, NfeAprendizado } from '../lib/tipos'
 import { ehEmbalagemContada } from '../lib/unidadesDaLista'
@@ -98,8 +98,9 @@ export function ConversaoItemAssociado({ item, atual, pede, desabilitado, salvar
   }
   /** "10 × 168 = 1.680 UN": a conta que o Ivan confere antes de confirmar (e que fica na linha depois). Nada quando falta a quantidade da leitura. */
   const conta = (c: number | null): string | null => {
-    const entra = quantidadeNoEstoque(item.qtd, c)
-    return c == null || entra == null ? null : `${formatarQuantidade(Number(item.qtd))} × ${formatarConversao(c)} = ${formatarQuantidade(entra)}${unidade ? ` ${unidade}` : ''}`
+    const base = quantidadeAntesDaConversao(item, c).qtd
+    const entra = quantidadeNoEstoque(base, c)
+    return c == null || entra == null ? null : `${formatarQuantidade(Number(base))} × ${formatarConversao(c)} = ${formatarQuantidade(entra)}${unidade ? ` ${unidade}` : ''}`
   }
 
   if (!pendente && !editando) {
@@ -127,7 +128,7 @@ export function ConversaoItemAssociado({ item, atual, pede, desabilitado, salvar
     )
   }
   const previa = conta(conversao)
-  const entra = leituraDaEntrada(item.qtd, null, conversao, item.unidade_sischef)?.entra ?? null                  // o total na unidade do produto ("1.680 UN")
+  const entra = leituraDaEntrada(quantidadeAntesDaConversao(item, conversao).qtd, null, conversao, item.unidade_sischef)?.entra ?? null                  // o total na unidade do produto ("1.680 UN")
   const nomeDoProduto = (item.produto_nome ?? '').trim() || (codigoDoProduto != null ? `produto ${codigoDoProduto}` : 'este produto')
   return (
     <div className={`${pendente ? 'amarelo ' : ''}pedir-conversao editar-caixa`} data-testid={pendente ? 'conversao-item-pendente' : 'editar-item-caixa'} role="group" aria-label="Editar este item">

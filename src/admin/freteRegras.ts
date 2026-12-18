@@ -52,6 +52,15 @@ export function freteGravado(valor: unknown, tipo: unknown): { valor: number; ti
   return { valor: round2(v), tipo }
 }
 
+/**
+ * O frete marcado é o mesmo que o arquivo da nota já traz (vFrete)? Então ele JÁ está no total da nota e não se soma de novo. A mesma regra do robô
+ * (frete_fora_da_nota, tolerância de 2 centavos), que nasceu da NF 39162 (12/12/2026).
+ */
+export function freteJaNaNota(frete: number | null | undefined, freteDaNota: number | null | undefined): boolean {
+  const daNota = Number(freteDaNota)
+  return frete != null && daNota > 0 && Math.abs(frete - daNota) <= 0.02 + 1e-9
+}
+
 /** O que o Ivan digita ("300", "300,00", "1.250,5", "1.250" = mil duzentos e cinquenta: regra de dinheiro de lib/regras.lerNumero) como valor do frete; só vale maior que zero. */
 export function lerFrete(texto: string): number | null {
   const n = lerDinheiro(texto)

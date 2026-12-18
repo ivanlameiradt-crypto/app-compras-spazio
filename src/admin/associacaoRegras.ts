@@ -258,6 +258,18 @@ export function quantidadeNoEstoque(qtd: number | null | undefined, conversao: n
   if (qtd == null || !Number.isFinite(q) || !(q > 0) || conversao == null || !Number.isFinite(conversao) || !(conversao > 0)) return null
   return Math.round(q * conversao * 10 ** CONVERSAO_CASAS) / 10 ** CONVERSAO_CASAS
 }
+/**
+ * De que quantidade a conta parte. Quando a linha já foi convertida no SisChef (quantidade da nota × conversão = a quantidade que a tela mostra), multiplicar de novo dobra
+ * a conta: a NF 39162 (20 RL × 29 = 580 UN) aparecia como 580 × 29 = 16.820 (12/12/2026). Nesse caso parte da quantidade da nota; senão, da quantidade da tela.
+ */
+export function quantidadeAntesDaConversao(
+  item: { qtd?: number | null; unidade_sischef?: string | null; qtd_nota?: number | null; unidade_nota?: string | null },
+  conversao: number | null | undefined,
+): { qtd: number | null | undefined; unidade: string | null | undefined } {
+  const daNota = quantidadeNoEstoque(item.qtd_nota, conversao)
+  const jaConvertida = conversao !== 1 && daNota != null && item.qtd != null && Math.abs(daNota - Number(item.qtd)) <= 0.0005 * Math.max(1, daNota)
+  return jaConvertida ? { qtd: item.qtd_nota, unidade: item.unidade_nota } : { qtd: item.qtd, unidade: item.unidade_sischef }
+}
 /** Quantidade no jeito brasileiro, com milhar: 1680 → "1.680"; 3,95 → "3,95" (é quantidade de estoque, não o número digitado da conversão — esse não leva ponto). */
 export const formatarQuantidade = (v: number): string => v.toLocaleString('pt-BR', { maximumFractionDigits: CONVERSAO_CASAS })
 
