@@ -1131,6 +1131,7 @@ export async function desempenho(): Promise<Desempenho[]> {
 }
 export async function ultimaLeituraNotas(): Promise<LeituraNotas | null> {
   const { data, error, status } = await supabase.from('cot_nfe_leituras').select('lida_em, notas, completa, origem')
+    .eq('completa', true) // leitura pela metade não prova que a lista está em dia: não apaga o aviso de lista parada
     .order('lida_em', { ascending: false }).limit(1).maybeSingle()
   if (error) {
     if (tabelaInexistente(error.code)) return null
