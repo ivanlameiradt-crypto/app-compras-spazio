@@ -45,9 +45,9 @@
 /* ---- forma: contorno de 1 px, cantos 7 / 10, sem sombra ---- */
 input:not([type='checkbox']):not([type='radio']):not([type='file']), select, textarea { border: 1px solid var(--borda-c); border-radius: var(--v-raio); }
 .botao { border-radius: var(--v-raio); }
-.botao:hover:not(:disabled) { background: var(--acao-h); }
+@media (hover: hover) { .botao:not(.secundario, .perigo, .azul, .verde, .neutro, .vermelho):hover:not(:disabled) { background: var(--acao-h); } } /* só o botão principal e só com mouse: os coloridos mantêm a própria cor */
 .botao.secundario { background: var(--cartao); color: var(--tinta); border: 1px solid var(--borda-c); }
-.botao.secundario:hover:not(:disabled) { background: var(--v-trilho); }
+@media (hover: hover) { .botao.secundario:hover:not(:disabled) { background: var(--v-trilho); } }
 .botao.perigo { background: var(--v-erro); color: #FFFFFF; }
 @media (prefers-color-scheme: dark) { .botao.perigo { color: var(--v-fundo); } } /* vermelho claro no escuro pede texto escuro */
 .botao:disabled { opacity: 1; background: var(--v-trilho); color: var(--suave); cursor: not-allowed; }
