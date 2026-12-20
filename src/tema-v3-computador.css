@@ -1,0 +1,219 @@
+/* GERADO por scripts/gerar-tema-v3-computador.py a partir de src/styles.css (Direção B, 19/12/2026). Não editar à mão: rode o script de novo.
+   Só COMPUTADOR (1024 px ou mais, com mouse): letra 14, botão e campo 34, cantos 7/10, contorno 1 px. Celular e tablet com toque ficam como estão. */
+@media (min-width: 1024px) and (pointer: fine) {
+  h1 { font-size: 20px; }
+  h2 { font-size: 20px; }
+  h3 { font-size: 17px; }
+  .instalar-intro { font-size: 15px; }
+  .instalar-cartao { border-radius: 10px; }
+  .instalar-cartao h2 { font-size: 17px; }
+  .instalar-cartao > summary { min-height: 34px; }
+  .instalar-titulo { font-size: 17px; }
+  .passos { font-size: 15px; }
+  .endereco { font-size: 14px; }
+  .selo-aviso { border-radius: 7px; font-size: 14px; }
+  .titulo-barra { font-size: 20px; }
+  .link-claro { min-height: 34px; font-size: 14px; }
+  .fantasma { min-height: 34px; border-radius: 7px; font-size: 14px; }
+  .ajustes { min-height: 34px; font-size: 14px; }
+  .voltar-menu { min-height: 34px; }
+  .menu a, .menu button { min-height: 34px; border: 1px solid var(--borda-c); font-size: 14px; }
+  label { font-size: 14px; }
+  input:not([type='checkbox']):not([type='radio']):not([type='file']), select, textarea { min-height: 34px; border-radius: 7px; border: 1px solid var(--borda-c); }
+  .erro-campo { font-size: 14px; }
+  .botao { font-size: 16px; min-height: 38px; border-radius: 7px; }
+  .botao.grande { min-height: 40px; font-size: 16px; }
+  .botao.secundario { border: 1px solid var(--borda-c); font-size: 14px; min-height: 34px; }
+  .botao-arquivo { min-height: 34px; border: 1px solid var(--borda-c); border-radius: 7px; font-size: 14px; }
+  .faixa { border-radius: 7px; font-size: 14px; }
+  .aviso { font-size: 14px; }
+  .pill { font-size: 14px; border-radius: 10px; }
+  .selo { font-size: 14px; border-radius: 7px; }
+  .abas button { font-size: 14px; min-height: 34px; border-radius: 7px; border: 1px solid var(--borda-c); }
+  .cartao { border-radius: 10px; }
+  .nome { font-size: 15px; }
+  .sub { font-size: 14px; }
+  .grade a { border-radius: 10px; font-size: 15px; }
+  .secao { border-radius: 7px; }
+  .secao .conta { font-size: 14px; }
+  .passo button { border-radius: 7px; border: 1px solid var(--borda-c); font-size: 16px; }
+  .grupo { font-size: 16px; }
+  .item { border-radius: 7px; }
+  .marca { border-radius: 7px; border: 1px solid var(--borda-c); }
+  .quadro { border: 1px solid var(--borda-c); border-radius: 10px; }
+  .kpi { border-radius: 7px; }
+  .kpi b { font-size: 19px; }
+  table { font-size: 14px; }
+  .etiqueta-cotacao { font-size: 14px; border-radius: 7px; }
+  .acoes .botao { font-size: 14px; }
+  .bloco-envio { border-radius: 7px; }
+  .mensagem { font-size: 14px; }
+  .tabela-cot { font-size: 14px; }
+  .item-cot select { font-size: 14px; }
+  .marcar { font-size: 14px; }
+  .formulario { border: 1px solid var(--borda-c); border-radius: 7px; }
+  .campos input, .campos select { font-size: 14px; }
+  .campos textarea, .formulario textarea { border-radius: 7px; }
+  .observacao { font-size: 14px; }
+  .nao-entendidas { font-size: 14px; }
+  .nota-item { font-size: 14px; }
+  .amarelo { border-radius: 7px; font-size: 14px; }
+  .nota-lancar .texto-do-robo { font-size: 14px; }
+  .copiar-manual textarea { font-size: 14px; border-radius: 7px; }
+  .chave { font-size: 14px; }
+  .chip { font-size: 14px; min-height: 34px; border: 1px solid var(--borda-c); }
+  .cartao.principal .valor { font-size: 22px; }
+  .sem-comparacao { font-size: 14px; }
+  .sischef li { font-size: 14px; }
+  .economia .rodape { font-size: 14px; }
+  .historico-item .tabela { font-size: 14px; }
+  .cupom .ok { border-radius: 7px; font-size: 14px; }
+  .cupom .recentes li { font-size: 14px; }
+  .recente-linha .seta { font-size: 14px; }
+  .detalhe-pedido { font-size: 14px; }
+  .detalhe-itens li { font-size: 14px; }
+  .cupom details.nota-recolhivel > summary.nota-titulo { font-size: 14px; }
+  .cupom details.nota-recolhivel > summary.nota-titulo .nota-etiqueta { font-size: 14px; }
+  .cupom .nota-bonificacao { border-radius: 7px; font-size: 14px; }
+  .cupom .aviso-preco { font-size: 14px; }
+  .cupom .precos-fora li { font-size: 14px; }
+  .cupom .precos-fora p { font-size: 14px; }
+  .origem { font-size: 14px; }
+  .automatico { font-size: 14px; }
+  .tique-linha { font-size: 14px; }
+  .cupom .conta-item { font-size: 14px; }
+  .cupom .conta-item .conta-quem { font-size: 14px; }
+  .cupom details.conferir { border-radius: 7px; }
+  .cupom details.conferir summary { font-size: 14px; }
+  .cupom .conferir-itens li { font-size: 14px; }
+  .cupom .associar { border-radius: 7px; }
+  .cupom .associar .achados button { border-radius: 7px; font-size: 14px; }
+  .cupom .associar .escolhido { font-size: 14px; }
+  .cupom .associar-feito { font-size: 14px; }
+  .cupom .editar-item { font-size: 14px; min-height: 34px; border-radius: 7px; border: 1px solid var(--borda-c); }
+  .cupom .editar-caixa { border-radius: 7px; font-size: 14px; }
+  .cupom .editar-caixa label { font-size: 14px; }
+  .cupom .embalagem-lembrada { border-radius: 7px; font-size: 14px; }
+  .cupom .embalagem-lembrada .acoes .botao { font-size: 14px; }
+  .cupom .amarelo.embalagem-aviso { font-size: 14px; }
+  .cupom .associar .marcar.lembrar { font-size: 14px; }
+  .cupom .problema-cupom li, .cupom .lancar-travado li { font-size: 14px; }
+  .cupom .editor-parcelas button.link { min-height: 34px; }
+  .cupom .verificar-robo button.link { min-height: 34px; }
+  .cupom .linha-parcela label { font-size: 14px; }
+  .cupom .foto-cupom img { border-radius: 7px; }
+  .cupom .foto-cupom figcaption { font-size: 14px; }
+  .cupom .foto-cupom figcaption li { font-size: 14px; }
+  .cupom .corrigir-cupom .item-cab { min-height: 34px; font-size: 14px; border-radius: 7px; }
+  .cupom .corrigir-cupom .item-cab .seta { font-size: 14px; }
+  .frase-claude .frase { border-radius: 7px; font-size: 14px; }
+  .cupom .corrigir-cupom label { font-size: 14px; }
+  .cupom .corrigir-cupom .resumo-detalhe { font-size: 14px; }
+  .cupom .lancar-associa li { font-size: 14px; }
+  .cupom .associar .pedir-conversao:not(.amarelo) { border-radius: 7px; font-size: 14px; }
+  .cupom .associar .pedir-conversao label { font-size: 14px; }
+  .cupom .cadastrar-fornecedor label { font-size: 14px; }
+  .nota-lancar .frete-nota { border-radius: 7px; }
+  .nota-lancar .frete-nota label { font-size: 14px; }
+  .nota-lancar .frete-nota .escolha-frete button { border-radius: 7px; }
+  .compra-avulsa .itens-avulsa > li { border-radius: 7px; }
+  .compra-avulsa .achados button { font-size: 14px; border-radius: 7px; }
+  .botao-linha { font-size: 15px; min-height: 38px; border-radius: 10px; }
+  .botao-linha b { font-size: 17px; }
+  .item-receber { border-radius: 10px; }
+  .item-receber .nome { font-size: 17px; }
+  .item-receber > label input { font-size: 20px; min-height: 34px; }
+  .item-receber .avaria { font-size: 14px; }
+  .resto { border-radius: 10px; }
+  .resto button { min-height: 34px; border-radius: 7px; border: 1px solid var(--borda-c); }
+  .receber > .botao { min-height: 40px; font-size: 16px; }
+  .cartao-loja .selo-loja { font-size: 14px; }
+  .cartao-loja .item-loja select { font-size: 14px; }
+  .cartao-loja .pequeno { font-size: 14px; }
+  .resumo-pedidos { border-radius: 7px; border: 1px solid var(--borda-c); font-size: 15px; }
+  .pedir-vendedor > summary { font-size: 14px; min-height: 34px; }
+  .menu-pessoa-lista { border: 1px solid var(--borda-c); border-radius: 10px; }
+  .menu-pessoa-lista .link-claro { min-height: 34px; border-radius: 7px; font-size: 14px; }
+  .mais-aberto .mais-destinos { border: 1px solid var(--borda-c); border-radius: 10px; }
+  .mais-destinos a { min-height: 34px; border-radius: 7px; font-size: 14px; }
+  .link { min-height: 34px; }
+  .link-claro { min-height: 34px; }
+  label:has(> input[type='checkbox']), label:has(> input[type='radio']) { min-height: 34px; }
+  .marca { border-radius: 7px; }
+  .acoes-item .botao { min-height: 34px; font-size: 14px; }
+  .o-que-fazer { font-size: 14px; }
+  .valor, .kpi b { font-size: 22px; }
+  .recente-linha { min-height: 34px; }
+  .cupom button.link { min-height: 34px; }
+  .cupom details.nota-recolhivel > summary.nota-titulo { min-height: 34px; }
+  summary { min-height: 34px; }
+  .nota-lancar .frete-nota .escolha-frete button { min-height: 34px; }
+  [data-testid='total-geral'] b, [data-testid='total-linha'] b { font-size: 22px; }
+  .botao:disabled, .botao.secundario:disabled, .botao.perigo:disabled, .botao.perigo-contorno:disabled { border: 1px solid var(--borda-c); }
+  .centro { font-size: 14px; }
+  .busca-campo input { min-height: 34px; }
+  .botao-filtros { min-height: 34px; border: 1px solid var(--borda-c); border-radius: 7px; font-size: 14px; }
+  .filtros-n { border-radius: 7px; font-size: 14px; }
+  .ficha { min-height: 34px; font-size: 14px; }
+  .situacao { border-radius: 10px; }
+  .situacao b { font-size: 22px; }
+  .situacao-nome { font-size: 14px; }
+  .cartao-tarja > .tarja { font-size: 14px; }
+  .cartao-tarja > .acoes button { min-height: 34px; font-size: 14px; }
+  .cartao-tarja > .acoes button.principal:disabled { border: 1px solid var(--borda-c); }
+  .folha-topo { min-height: 44px; }
+  .folha-topo h2 { font-size: 17px; }
+  .folha-fechar { border-radius: 7px; }
+  .grupo-filtro h3 { font-size: 14px; }
+  .grupo-filtro h3 small { font-size: 14px; }
+  .pilula { min-height: 34px; border: 1px solid var(--borda-c); font-size: 14px; }
+  .rodape .resumo-linha { font-size: 14px; }
+  .barra-linha .sino { border-radius: 7px; }
+  .busca-linha .busca-campo input:not([type='checkbox']):not([type='radio']):not([type='file']) { min-height: 34px; }
+  .aviso-erro p { font-size: 14px; }
+  .aviso-erro .aviso-erro-titulo { font-size: 16px; }
+  .folha-rodape .botao, .folha-rodape .botao.secundario { min-height: 38px; }
+  .recolher > summary.grupo { min-height: 34px; }
+  .curva-rotulo, .curva-valor, .barras text { font-size: 14px; }
+  .acoes > .recolher.mais-acoes > summary.grupo { font-size: 14px; min-height: 34px; }
+  .andamento { border-radius: 7px; font-size: 14px; }
+  .editor-parcelas .boleto-titulo { font-size: 15px; }
+  .editor-parcelas .boleto-lido { font-size: 14px; }
+  .leitor-vivo-topo p, .leitor-vivo-base p { font-size: 15px; }
+  .leitor-vivo-nota { font-size: 14px; }
+  .leitor-vivo-botoes .botao { min-height: 34px; }
+  .quantos-boletos p { font-size: 15px; }
+  .quantos-boletos .acoes .botao { min-height: 34px; font-size: 18px; }
+  .botao.medio { min-height: 34px; font-size: 14px; }
+  .botao.neutro { border: 1px solid var(--borda-c); }
+  .botao.medio:disabled { border: 1px solid var(--borda-c); }
+  body { font-size: 14px; }
+  h1 { font-size: 19px; }
+  h2 { font-size: 17px; }
+  h3 { font-size: 15px; }
+  .titulo-barra { font-size: 18px; }
+  .botao { font-size: 14px; min-height: 34px; border-radius: 7px; }
+  .botao.grande { min-height: 34px; font-size: 15px; }
+  .botao.secundario { font-size: 14px; min-height: 34px; }
+  .botao.medio { min-height: 34px; font-size: 14px; }
+  .botao-arquivo, .botao-filtros { min-height: 34px; font-size: 14px; }
+  input:not([type='checkbox']):not([type='radio']):not([type='file']), select, textarea { min-height: 34px; }
+  .busca-campo input { min-height: 34px; }
+  .acoes-item .botao { min-height: 34px; font-size: 14px; }
+  .cartao-tarja > .acoes button { min-height: 34px; font-size: 14px; }
+  .receber > .botao { min-height: 34px; font-size: 15px; }
+  .botao-linha { font-size: 14px; min-height: 34px; }
+  .botao-linha b { font-size: 15px; }
+  .item-receber .nome { font-size: 15px; }
+  .item-receber > label input { font-size: 18px; min-height: 34px; }
+  .nome { font-size: 14px; }
+  .grupo { font-size: 14px; }
+  .grade a { font-size: 14px; }
+  .item { min-height: 38px; }
+  .recente-linha, .cupom details.nota-recolhivel > summary.nota-titulo { min-height: 34px; }
+  .menu-pessoa-lista .link-claro, .mais-destinos a { min-height: 34px; font-size: 14px; }
+  .valor, .kpi b, .situacao b, .cartao.principal .valor, [data-testid='total-geral'] b, [data-testid='total-linha'] b { font-size: 20px; }
+  .resumo-pedidos { font-size: 14px; }
+  .folha-topo { min-height: 34px; }
+  .instalar-intro, .passos { font-size: 14px; }
+}
