@@ -49,6 +49,7 @@ input:not([type='checkbox']):not([type='radio']):not([type='file']), select, tex
 .botao.secundario { background: var(--cartao); color: var(--tinta); border: 1px solid var(--borda-c); }
 .botao.secundario:hover:not(:disabled) { background: var(--v-trilho); }
 .botao.perigo { background: var(--v-erro); color: #FFFFFF; }
+@media (prefers-color-scheme: dark) { .botao.perigo { color: var(--v-fundo); } } /* vermelho claro no escuro pede texto escuro */
 .botao:disabled { opacity: 1; background: var(--v-trilho); color: var(--suave); cursor: not-allowed; }
 .botao.secundario:disabled { border-color: var(--linha); }
 .cartao, .instalar-cartao, .kpi, .quadro, .item, .secao { border-radius: var(--v-raio-cartao); }
@@ -81,7 +82,7 @@ input:not([type='checkbox']):not([type='radio']):not([type='file']), select, tex
 .situacao { min-height: 72px; padding: 9px 12px; border: 0; border-radius: 0; background: var(--cartao); box-shadow: none; gap: 2px; }
 .situacao + .situacao { border-left: 1px solid var(--linha); }
 .situacao b { font-size: 24px; line-height: 1.1; font-weight: 800; }
-.situacao-nome { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: var(--suave); }
+.situacao-nome { display: flex; align-items: center; gap: 6px; font-size: 16px; font-weight: 600; color: var(--suave); }
 .situacao-nome::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--borda-c); }
 .situacao.ok .situacao-nome::before { background: var(--v-ok); }
 .situacao.atencao .situacao-nome::before { background: var(--v-atencao); }
@@ -100,6 +101,7 @@ input:not([type='checkbox']):not([type='radio']):not([type='file']), select, tex
 .centro::before, .centro::after { border-radius: var(--v-raio-cartao); }
 .aviso-erro { border-left-width: 4px; border-radius: var(--v-raio-cartao); }
 .contador { background: var(--v-erro); color: #FFFFFF; }
+@media (prefers-color-scheme: dark) { .contador { color: var(--v-fundo); } }
 .aba-icone .contador, .barra-abas .contador { box-shadow: 0 0 0 2px var(--cartao); }
 .aviso-versao-cartao { border-radius: var(--v-raio-cartao); }
 .aviso-versao-cartao .botao { border-radius: var(--v-raio); }
@@ -117,7 +119,7 @@ input:not([type='checkbox']):not([type='radio']):not([type='file']), select, tex
   .barra-abas a.com-contador { gap: 18px; }
   .app.recolhido .barra-abas a, .app.recolhido .recolher-menu { padding: 0; }
   .recolher-menu { border: 1px solid var(--tinta-2); color: var(--v-barra-apoio); }
-  .menu-pessoa-botao { min-height: 30px; min-width: 30px; padding: 0 8px 0 3px; border-radius: 16px; font-size: 14px; }
+  .menu-pessoa-botao { min-height: 34px; min-width: 34px; padding: 0 8px 0 3px; border-radius: 16px; font-size: 14px; }
   .menu-pessoa-nome { font-weight: 600; }
   .avatar { width: 24px; height: 24px; font-size: 12.5px; }
   .barra-linha .sino { width: 34px; height: 34px; }
