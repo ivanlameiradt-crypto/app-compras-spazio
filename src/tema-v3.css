@@ -1,0 +1,182 @@
+/*
+  Comprar, Direção B "tela leve e compacta" (aprovada pelo Ivan em 19/12/2026; padrão: design-apps/MANUAL-VISUAL.md, "Versão 3", e tema-v3.css).
+  Só aparência: cor, tamanho, espaço, cantos e contorno. Nenhum texto, ordem de informação ou comportamento muda.
+  Este arquivo vem DEPOIS de styles.css e muda os tokens (cores) de todas as telas; o que é só do computador está em tema-v3-computador.css (gerado).
+  Regra de aparelho: computador (1024 px ou mais, com mouse) = compacto (letra 14, botão e campo 34, linha 44).
+  Celular e tablet com toque = alvos de 48 px e letra de 16 px (como já eram). O amarelo da Spazio fica só na marca (logo, avatar, tela de entrar);
+  a cor de ação é azul-tinta. Para desfazer: tirar os dois imports de src/main.tsx.
+*/
+:root {
+  --v-fundo: #F3F5F7; --v-cartao: #FFFFFF; --v-texto: #1B2430; --v-apoio: #566274; --v-linha: #E1E6EC; --v-trilho: #E8EDF2;
+  --v-barra: #141C2B; --v-barra-texto: #F6F5F2; --v-barra-apoio: #B9C3D2; --v-foco: #1F3A5F;
+  --v-ok: #17663A; --v-ok-fundo: #E4F4EA;
+  --v-atencao: #7A4A0A; --v-atencao-fundo: #FFF3D6;
+  --v-erro: #A3261B; --v-erro-fundo: #FDECEA;
+  --v-andamento: #1F4E8C; --v-andamento-fundo: #E3EEF9;
+  --v-neutro: #566274; --v-neutro-fundo: #E8EDF2;
+  --v-raio: 7px; --v-raio-cartao: 10px;
+  /* ação azul-tinta no lugar do amarelo (o amarelo continua em --amarelo, só para a marca) */
+  --marca: #1F3A5F; --marca-texto: #FFFFFF; --acao-h: #2B4C7E; --sel: #E8F0FB;
+  --borda-c: #738094; /* contorno de controle: 3:1 */
+  --tinta-2: #24324A; --destaque-menu: #8FB4E8;
+  --foco-anel: 0 0 0 2px #FFFFFF, 0 0 0 4px #1F3A5F;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --v-fundo: #0F141B; --v-cartao: #171E28; --v-texto: #E8EDF3; --v-apoio: #A9B4C2; --v-linha: #28313D; --v-trilho: #222B37;
+    --v-barra: #0A0E14; --v-barra-apoio: #B9C3D2; --v-foco: #8FB4E8;
+    --v-ok: #8BDCA6; --v-ok-fundo: #12301D;
+    --v-atencao: #F3C88A; --v-atencao-fundo: #3A2A12;
+    --v-erro: #FF9C93; --v-erro-fundo: #3D1512;
+    --v-andamento: #9CC2F2; --v-andamento-fundo: #14263D;
+    --v-neutro: #A9B4C2; --v-neutro-fundo: #222B37;
+    --marca: #8FB4E8; --marca-texto: #0F1B2D; --acao-h: #A6C4EF; --sel: #1E2D45;
+    --borda-c: #6F7C8D; --tinta-2: #1D2A40;
+    --foco-anel: 0 0 0 2px #0F141B, 0 0 0 4px #8FB4E8;
+  }
+}
+
+/* ---- foco: anel branco + azul (no lugar do anel amarelo) ---- */
+:where(a, button, input, select, textarea, summary, [tabindex]:not([tabindex='-1'])):focus-visible { outline: none; box-shadow: var(--foco-anel); }
+:where(input, select, textarea):focus { border-color: var(--borda-c); }
+.botao-arquivo:focus-within, .cupom .corrigir-cupom .item-cab:focus-visible { outline: none; box-shadow: var(--foco-anel); }
+:root { accent-color: var(--marca); }
+
+/* ---- forma: contorno de 1 px, cantos 7 / 10, sem sombra ---- */
+input:not([type='checkbox']):not([type='radio']):not([type='file']), select, textarea { border: 1px solid var(--borda-c); border-radius: var(--v-raio); }
+.botao { border-radius: var(--v-raio); }
+.botao:hover:not(:disabled) { background: var(--acao-h); }
+.botao.secundario { background: var(--cartao); color: var(--tinta); border: 1px solid var(--borda-c); }
+.botao.secundario:hover:not(:disabled) { background: var(--v-trilho); }
+.botao.perigo { background: var(--v-erro); color: #FFFFFF; }
+.botao:disabled { opacity: 1; background: var(--v-trilho); color: var(--suave); cursor: not-allowed; }
+.botao.secundario:disabled { border-color: var(--linha); }
+.cartao, .instalar-cartao, .kpi, .quadro, .item, .secao { border-radius: var(--v-raio-cartao); }
+.quadro, .formulario, .resumo-pedidos { border: 1px solid var(--linha); }
+.cartao { padding: 13px; }
+.menu a, .menu button, .chip, .abas button, .pilula { border-width: 1px; border-color: var(--borda-c); }
+.menu a.active, .menu button.ativa, .chip.ativo, .chip[aria-selected='true'], .abas button[aria-pressed='true'] { border-color: var(--marca); }
+.pilula[aria-pressed='true'] { background: var(--sel); border-color: var(--marca); color: var(--texto); }
+.ficha { border: 1px solid var(--marca); background: var(--sel); color: var(--texto); font-weight: 700; }
+.filtros-n { background: var(--marca); color: var(--marca-texto); }
+.marca { border-width: 1px; border-color: var(--borda-c); }
+.passo button { border-width: 1px; border-color: var(--borda-c); }
+
+/* ---- barra de cima e menu: azul-marinho; o amarelo fica só na marca ---- */
+.barra-topo::after { display: none; }
+.barra-topo { height: 56px; }
+.menu-pessoa-botao { border-width: 1px; border-color: var(--v-barra-apoio); }
+.menu-pessoa-lista { border: 1px solid var(--linha); border-radius: var(--v-raio-cartao); box-shadow: 0 8px 24px rgba(20, 28, 43, .18); }
+.barra-abas a.ativo { border-top-color: var(--marca); }
+.barra-abas .aba-mais.ativo, .barra-abas .aba-mais[aria-expanded='true'] { border-top-color: var(--marca); }
+@media (min-width: 1024px) {
+  .barra-abas a.ativo, .barra-abas .mais-destinos a.ativo { position: relative; background: var(--tinta-2); color: #FFFFFF; font-weight: 700; }
+  .barra-abas a.ativo::before { content: ''; position: absolute; left: -8px; top: 7px; bottom: 7px; width: 3px; border-radius: 0 3px 3px 0; background: var(--destaque-menu); }
+  .app.recolhido .barra-abas a.ativo::before { left: -8px; }
+  .recolher-menu { border-width: 1px; }
+}
+
+/* ---- faixa de números (as fichas de situação viram UMA faixa, sem tarja grossa nem número gigante) ---- */
+.situacoes { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 0; margin: 8px 0 12px; background: var(--cartao); border: 1px solid var(--linha); border-radius: var(--v-raio-cartao); overflow: hidden; }
+.situacao { min-height: 72px; padding: 9px 12px; border: 0; border-radius: 0; background: var(--cartao); box-shadow: none; gap: 2px; }
+.situacao + .situacao { border-left: 1px solid var(--linha); }
+.situacao b { font-size: 24px; line-height: 1.1; font-weight: 800; }
+.situacao-nome { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: var(--suave); }
+.situacao-nome::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--borda-c); }
+.situacao.ok .situacao-nome::before { background: var(--v-ok); }
+.situacao.atencao .situacao-nome::before { background: var(--v-atencao); }
+.situacao.erro .situacao-nome::before { background: var(--v-erro); }
+.situacao[aria-pressed='true'] { background: var(--sel); color: var(--texto); box-shadow: inset 0 -3px 0 var(--marca); border: 0; }
+.situacao[aria-pressed='true'] .situacao-nome { color: var(--texto); font-weight: 700; }
+
+/* ---- cartão com tarja de estado: a tarja fica fina; o selo com palavra continua ---- */
+.cartao.cartao-tarja { border-radius: var(--v-raio-cartao); }
+.cartao-tarja > .acoes button.principal { background: var(--marca); color: var(--marca-texto); border-color: var(--marca); }
+.cartao-tarja > .acoes button.principal:hover:not(:disabled) { background: var(--acao-h); }
+.cartao-tarja > .acoes button.principal:disabled { border-width: 1px; }
+.cartao-tarja > .acoes button { border-right-color: var(--linha); }
+
+/* ---- estados ---- */
+.centro::before, .centro::after { border-radius: var(--v-raio-cartao); }
+.aviso-erro { border-left-width: 4px; border-radius: var(--v-raio-cartao); }
+.contador { background: var(--v-erro); color: #FFFFFF; }
+.aba-icone .contador, .barra-abas .contador { box-shadow: 0 0 0 2px var(--cartao); }
+.aviso-versao-cartao { border-radius: var(--v-raio-cartao); }
+.aviso-versao-cartao .botao { border-radius: var(--v-raio); }
+
+/* ---- computador: espaço compacto, conteúdo mais largo (lista em 3 colunas, lê mais por tela) ---- */
+@media (min-width: 1024px) and (pointer: fine) {
+  .app.com-menu { --menu-w: 232px; }
+  .app.com-menu.recolhido { --menu-w: 60px; }
+  body { font-size: 14px; line-height: 1.4; }
+  .barra-topo { height: 46px; padding: 0 16px; }
+  .barra-abas, .barra-abas.duas { top: 46px; padding: 12px 8px 12px; gap: 2px; }
+  .barra-abas a, .barra-abas .mais-destinos a, .recolher-menu { min-height: 34px; padding: 0 10px; gap: 10px; font-size: 14px; font-weight: 500; border-radius: 8px; }
+  .barra-abas a .icone, .recolher-menu .icone { width: 20px; height: 20px; }
+  .barra-abas a.ativo { font-weight: 700; }
+  .barra-abas a.com-contador { gap: 18px; }
+  .app.recolhido .barra-abas a, .app.recolhido .recolher-menu { padding: 0; }
+  .recolher-menu { border: 1px solid var(--tinta-2); color: var(--v-barra-apoio); }
+  .menu-pessoa-botao { min-height: 30px; min-width: 30px; padding: 0 8px 0 3px; border-radius: 16px; font-size: 14px; }
+  .menu-pessoa-nome { font-weight: 600; }
+  .avatar { width: 24px; height: 24px; font-size: 12.5px; }
+  .barra-linha .sino { width: 34px; height: 34px; }
+  .barra-linha .sino .contador { min-width: 20px; height: 20px; font-size: 12.5px; }
+  .contador { min-width: 20px; height: 20px; font-size: 12.5px; padding: 0 5px; }
+  .menu-pessoa-lista { min-width: 200px; padding: 6px; border-radius: 10px; }
+  .menu-pessoa-lista .link-claro { min-height: 34px; padding: 0 10px; font-size: 14px; border-radius: 7px; }
+  .barra-titulo { padding: 16px 20px 2px; max-width: 1160px; }
+  .titulo-barra { font-size: 20px; font-weight: 800; }
+  h2 { font-size: 15px; margin: 6px 0 8px; }
+  h3 { font-size: 14px; }
+  .conteudo { max-width: 1120px; padding: 0 20px 20px; }
+  .app > .faixa { margin: 12px 20px 8px; padding: 7px 12px; }
+  .nome { font-size: 14px; }
+  .sub { font-size: 13px; }
+  .cartao { margin: 8px 0; padding: 12px 14px; }
+  .cartao-tarja > .miolo { padding: 10px 14px; }
+  .cartao.cartao-tarja { grid-template-columns: 88px minmax(0, 1fr); margin: 0; }
+  .cartao-tarja > .tarja { font-size: 13px; padding: 8px 6px; }
+  .lista-cartoes, .lista-pedidos, .grupo-itens { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 10px; }
+  .cartao-tarja > .acoes { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
+  .cartao-tarja > .acoes button { min-height: 34px; font-size: 13px; }
+  .valor, .kpi b, .cartao.principal .valor, [data-testid='total-geral'] b, [data-testid='total-linha'] b { font-size: 20px; }
+  .cartao.principal .valor { font-size: 24px; }
+  .situacoes { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin: 6px 0 10px; }
+  .situacao { min-height: 56px; padding: 7px 14px; }
+  .situacao b { font-size: 20px; }
+  .situacao-nome { font-size: 13px; }
+  .item { min-height: 44px; padding: 8px 12px; margin: 4px 0; }
+  .grupo { font-size: 14px; margin-top: 10px; }
+  .grade a { min-height: 64px; padding: 12px; gap: 8px; font-size: 14px; border: 1px solid var(--linha); border-radius: var(--v-raio-cartao); }
+  .grade { gap: 10px; }
+  .passo button { width: 34px; height: 34px; border-radius: 7px; font-size: 16px; }
+  .passo input { width: 64px; }
+  .busca-campo input { min-height: 34px; }
+  .pilula { min-height: 30px; padding: 0 12px; font-size: 14px; }
+  .ficha { min-height: 30px; padding: 0 10px 0 12px; font-size: 13px; }
+  .chip { min-height: 30px; padding: 0 12px; font-size: 14px; }
+  .menu a, .menu button { min-height: 30px; padding: 0 12px; }
+  .abas button { min-height: 34px; }
+  .pill { min-height: 22px; padding: 0 8px; font-size: 12.5px; font-weight: 700; }
+  .selo, .etiqueta-cotacao, .automatico, .tique-linha, .origem { font-size: 12.5px; }
+  .selo { padding: 5px 9px; }
+  .folha-rodape .botao, .folha-rodape .botao.secundario { min-height: 38px; }
+  th { font-size: 12.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--suave); background: var(--v-cab-tab, transparent); }
+  td, th { padding: 6px 10px; }
+  td { font-size: 14px; }
+  table { font-size: 14px; }
+  .kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; background: var(--cartao); border: 1px solid var(--linha); border-radius: var(--v-raio-cartao); overflow: hidden; }
+  .kpis .kpi { border: 0; border-radius: 0; background: none; padding: 8px 14px; }
+  .kpis .kpi + .kpi { border-left: 1px solid var(--linha); }
+  /* botão principal fixo: cartão leve, sem sombra */
+  div.rodape { border-radius: var(--v-raio-cartao); }
+}
+@media (min-width: 1280px) and (pointer: fine) {
+  div.rodape { top: 66px; width: 300px; padding: 12px; }
+  .app:has(div.rodape) .conteudo, .app:has(div.rodape) .barra-titulo { margin-right: 336px; margin-left: 0; max-width: none; width: auto; }
+}
+@media (min-width: 1024px) and (pointer: fine) {
+  .barra-abas .aba-icone .contador { top: -9px; right: -12px; }
+  .conteudo .cupom { max-width: 820px; }
+}
