@@ -16,6 +16,9 @@
 // OBRIGATÓRIO quando é certo que o SisChef vai pedir (nota em UN, produto "(KG)", ou produto em CT/PCT, desde 22/10/2026); OPCIONAL quando o app só desconfia (produto "un" ou novo) — aí
 // o Ivan informa se souber, e se deixar vazio o robô para a nota pedindo, caso precise; ESCONDIDO quando as unidades batem — com um link para
 // abrir, para o caso raro de o produto estar em outra unidade no SisChef apesar do nome.
+// OR-16 (28/12/2026): `modo="trocar"` é a MESMA caixa para TROCAR o produto de um item que o SisChef (ou o robô) já associou sozinho a um produto errado. Muda só o
+// que precisa: não propõe o produto que o SisChef já tem, não oferece "cadastrar produto novo", "utensílio" nem "lembrar esta descrição", o botão diz "Confirmar a troca"
+// e o desfazer diz "Desfazer a troca" (o quem grava é a função `salvar` que a tela passa: cot_nfe_trocar_produto). A busca e a conversão são as mesmas.
 // "Lembrar esta descrição" (marcado de início): ao confirmar, a descrição que veio na nota vira palavra-chave do produto, e da próxima vez a caixa
 // já o sugere — é assim que a lista do Ivan aprende sem travar.
 import { useMemo, useState } from 'react'
@@ -50,6 +53,10 @@ interface Props {
   notaChave?: string
   /** Memória de embalagem (29/10/2026): a linha que o robô lembra para o código deste item (CNPJ + CÓD. FOR + unidade), ou nada. Com ela e sem decisão do Ivan, a caixa oferece "Usar o lembrado". */
   lembrada?: NfeAprendizado | null
+  /** OR-16: "trocar" = trocar o produto de item que já vem associado do SisChef (ver o cabeçalho). Sem ele, a caixa de sempre (item sem produto). */
+  modo?: 'trocar'
+  /** OR-16: o Ivan cancelou, confirmou ou desfez — quem abriu a caixa pode fechá-la. */
+  aoFechar?: () => void
 }
 
 // As regras puras da conversão (parseConversao, formatarConversao, textoConversao, conversaoDaDecisao, pesoPeloNome) moram em associacaoRegras.ts, com
@@ -61,7 +68,9 @@ const descricaoCurta = (d: string | undefined): string => {
   return t.length > 60 ? `${t.slice(0, 59)}…` : t
 }
 
-export default function AssociarProduto({ item, n, catalogo, catalogoFalhou, aoTentarCatalogo, decisao, salvar, notaChave, lembrada }: Props) {
+export default function AssociarProduto({ item, n, catalogo, catalogoFalhou, aoTentarCatalogo, decisao, salvar, notaChave, lembrada, modo, aoFechar }: Props) {
+  const trocar = modo === 'trocar'
+  const codigoDoSischef = trocar && item.produto_id != null ? Number(String(item.produto_id).trim()) : null // o produto que o SisChef já tem: nunca é proposto
   const [texto, setTexto] = useState('')
   const [escolhido, setEscolhido] = useState<ProdutoCatalogo | null>(null) // produto que o Ivan PROCUROU na lista (o indicado vem em `proposta`)
   const [dispensou, setDispensou] = useState(false) // "Não é este produto? Escolher outro": para de propor o produto indicado
@@ -75,9 +84,12 @@ export default function AssociarProduto({ item, n, catalogo, catalogoFalhou, aoT
 
   const [novos, setNovos] = useState<ProdutoCatalogo[]>([]) // produtos que o Ivan acabou de cadastrar pelo app: entram na busca desta caixa na hora
   const lista = useMemo(() => [...(catalogo ?? []), ...novos.filter((n) => !(catalogo ?? []).some((p) => p.produto_id === n.produto_id))], [catalogo, novos])
-  const sugestao = useMemo(() => sugestaoNoCatalogo(item, lista), [item, lista])
-  const porPalavras = useMemo(() => sugestaoPorPalavras(item, lista), [item, lista])
-  const busca = useMemo(() => buscarProdutos(lista, texto), [lista, texto])
+  const semOSischef = (p: ProdutoCatalogo | null): ProdutoCatalogo | null => (p != null && p.produto_id === codigoDoSischef ? null : p)
+  const sugestao = useMemo(() => semOSischef(sugestaoNoCatalogo(item, lista)), [item, lista]) // eslint-disable-line react-hooks/exhaustive-deps
+  const porPalavrasBruto = useMemo(() => sugestaoPorPalavras(item, lista), [item, lista])
+  const porPalavras = porPalavrasBruto != null && porPalavrasBruto.produto.produto_id === codigoDoSischef ? null : porPalavrasBruto
+  const buscaBruta = useMemo(() => buscarProdutos(lista, texto), [lista, texto])
+  const busca = useMemo(() => (codigoDoSischef == null ? buscaBruta : { ...buscaBruta, itens: buscaBruta.itens.filter((p) => p.produto_id !== codigoDoSischef) }), [buscaBruta, codigoDoSischef])
   const utensilio = useMemo(() => produtoUtensilio(lista), [lista])
   const resumoDaNota = descricaoCurta(item.descricao)
 
@@ -95,7 +107,7 @@ export default function AssociarProduto({ item, n, catalogo, catalogoFalhou, aoT
   // Só depois que a lista de produtos carrega (ou falha): antes disso o nome e a unidade do produto ainda não são os da lista, e o Ivan poderia confirmar com o palpite cru.
   const listaPronta = catalogo !== null || catalogoFalhou
   const proposta: ProdutoCatalogo | null = dispensou || !listaPronta ? null
-    : decisao ? (pendente || trocando ? daDecisao : null)
+    : decisao ? (pendente || trocando || trocar ? daDecisao : null)
     : sugestao ?? porPalavras?.produto ?? null
   const atual = escolhido ?? proposta
   const eProposta = escolhido == null && proposta != null
@@ -144,8 +156,8 @@ export default function AssociarProduto({ item, n, catalogo, catalogoFalhou, aoT
       // conversão = o número válido digitado (ou o sugerido que ele confirmou), ou null (campo vazio); desfazer (produtoId nulo) manda null
       // "1 UN = 1 UN" não muda nada: com as unidades iguais (campo escondido) o 1 não é gravado. O robô parava a nota com "o número informado (1) não é de embalagem" (NF 90566, 27/11/2026).
       const conversaoParaGravar = conversao === 1 && situacao === 'oculta' && fardo == null ? null : conversao
-      await salvar(n, produtoId, produtoId != null && lembrar && resumoDaNota !== '', produtoId != null ? conversaoParaGravar : null)
-      limpar()
+      await salvar(n, produtoId, !trocar && produtoId != null && lembrar && resumoDaNota !== '', produtoId != null ? conversaoParaGravar : null)
+      limpar(); aoFechar?.()
     } catch (e) {
       setErro(e instanceof Error ? e.message : 'Não consegui guardar a escolha agora. Tente de novo.')
     } finally {
@@ -172,7 +184,7 @@ export default function AssociarProduto({ item, n, catalogo, catalogoFalhou, aoT
 
   // Já confirmado por completo: o ✓ e o nome ficam no item (lá em cima); aqui só o aviso de confirmado (com a conversão e, quando o app conhece a unidade do
   // produto, a conta do que entra no estoque) e o "Editar" (pedido do Ivan, 21/10: todo item tem o botão; ele reabre o cartão — produto e conversão).
-  if (decisao && !trocando && !pendente) {
+  if (decisao && !trocando && !pendente && !trocar) {
     const conv = conversaoDaDecisao(decisao)
     const base = quantidadeAntesDaConversao(item, conv).qtd
     const entra = conv != null && decisao.unidade ? quantidadeNoEstoque(base, conv) : null
@@ -268,7 +280,7 @@ export default function AssociarProduto({ item, n, catalogo, catalogoFalhou, aoT
             </p>
           )}
           {/* Item que não é insumo (utensílio, material): vai para o produto genérico de utensílios, o total da nota não muda (pedido do Ivan, 25/11/2026) */}
-          {!enviando && (utensilio ? (
+          {!enviando && !trocar && (utensilio ? (
             <p className="sub" data-testid="item-utensilio">
               Não é insumo (utensílio, material)?{' '}
               <button type="button" className="link" onClick={() => escolher(utensilio)} data-testid="usar-utensilio">Sem estoque (utensílio)</button>
@@ -280,7 +292,7 @@ export default function AssociarProduto({ item, n, catalogo, catalogoFalhou, aoT
             </p>
           ))}
           {/* Produto que o app não identificou: aviso + botão; com sugestão ou resultados na tela: só o botão discreto, sempre à mão (pedido do Ivan, 13/10) */}
-          {!enviando && (
+          {!enviando && !trocar && (
             <ProdutoNaoCadastrado descricaoDoItem={item.descricao ?? ''} acoes={ACOES_PRODUTO} origem={origemDoCadastro}
               discreto={!(busca.total === 0 && (texto.trim() !== '' || (!sugestao && !porPalavras)))} aoUsar={usarNovo} />
           )}
@@ -393,7 +405,7 @@ export default function AssociarProduto({ item, n, catalogo, catalogoFalhou, aoT
               </button>
             </p>
           )}
-          {resumoDaNota !== '' && (
+          {resumoDaNota !== '' && !trocar && (
             <label className="marcar lembrar" data-testid="lembrar-descricao">
               <input type="checkbox" checked={lembrar} disabled={enviando} onChange={(e) => setLembrar(e.target.checked)} />
               Lembrar esta descrição: da próxima vez, “{resumoDaNota}” já sugere este produto
@@ -401,22 +413,28 @@ export default function AssociarProduto({ item, n, catalogo, catalogoFalhou, aoT
           )}
           <div className="acoes">
             <button type="button" className="botao medio" disabled={!podeConfirmar} onClick={() => void guardar(atual.produto_id)}>
-              {enviando ? 'Confirmando…' : 'Confirmar'}
+              {enviando ? 'Confirmando…' : trocar ? 'Confirmar a troca' : 'Confirmar'}
             </button>
             <button type="button" className="botao medio azul" disabled={enviando} onClick={escolherOutro}>Não é este produto? Escolher outro</button>
           </div>
           {/* O app INDICOU o produto (robô, palavras-chave ou decisão sem a conversão) e ele pode estar errado: o botão discreto de cadastrar fica à mão
               também aqui, embaixo do Confirmar (R2; revisão 2, I4). Antes ele só aparecia depois de "Escolher outro". */}
-          {eProposta && !enviando && (
+          {eProposta && !enviando && !trocar && (
             <ProdutoNaoCadastrado descricaoDoItem={item.descricao ?? ''} acoes={ACOES_PRODUTO} origem={origemDoCadastro} discreto aoUsar={usarNovo} />
           )}
         </>
       )}
 
-      {decisao && trocando && !escolhido && (
+      {decisao && (trocando || trocar) && !escolhido && (
         <div className="associar-feito acoes-botoes">
-          <button type="button" className="botao medio neutro" disabled={enviando} onClick={limpar}>Cancelar</button>
-          <button type="button" className="botao medio vermelho" disabled={enviando} onClick={() => void guardar(null)}>Desfazer a escolha</button>
+          <button type="button" className="botao medio neutro" disabled={enviando} onClick={() => { limpar(); aoFechar?.() }}>Cancelar</button>
+          <button type="button" className="botao medio vermelho" disabled={enviando} onClick={() => void guardar(null)}>{trocar ? 'Desfazer a troca' : 'Desfazer a escolha'}</button>
+        </div>
+      )}
+      {/* OR-16: sem troca gravada ainda, só dá para desistir (não há o que desfazer) */}
+      {trocar && !decisao && (
+        <div className="associar-feito acoes-botoes">
+          <button type="button" className="botao medio neutro" disabled={enviando} onClick={() => { limpar(); aoFechar?.() }}>Cancelar</button>
         </div>
       )}
       {erro && <p className="erro" role="alert">{erro}</p>}

@@ -67,6 +67,7 @@ export const ajustarItem = vazio
 export const aprovarCompra = vazio
 export const aprovarSemana = vazio
 export const associarItem = vazio
+export const trocarProdutoDoItem = vazio
 export const buscarUsuario = vazio
 export const cancelarCompra = vazio
 export const cancelarCotacao = vazio
