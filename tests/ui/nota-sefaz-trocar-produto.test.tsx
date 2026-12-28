@@ -59,7 +59,7 @@ describe('NotaSefaz — Editar produto: trocar o produto que o SisChef já assoc
   })
 
   it('não aparece com o robô lançando a nota agora', async () => {
-    m.notasALancar.mockResolvedValue([marchi({ lancamento_estado: 'lancando', lancamento_em: new Date().toISOString() })])
+    m.notasALancar.mockResolvedValue([marchi({ lancamento_estado: 'lancando', lancamento_em: new Date().toISOString() } as never)])
     const painel = await abrirPainel()
     await painel.findByTestId('conferir-item')
     expect(painel.queryByRole('button', { name: 'Editar produto' })).not.toBeInTheDocument()

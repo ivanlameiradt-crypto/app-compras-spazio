@@ -1173,7 +1173,9 @@ export default function NotaSefaz() {
   const [catalogoFalhou, setCatalogoFalhou] = useState(false)
   // "Tentar de novo" da caixa de associar (13/11/2026): some o aviso e a leitura da lista roda de novo
   const [tentativaCatalogo, setTentativaCatalogo] = useState(0)
-  const tentarCatalogo = () => { setCatalogoFalhou(false); setTentativaCatalogo((n) => n + 1) }
+  // OR-16: a caixa de "Editar produto" (item que o SisChef já associou) pede a lista só quando o Ivan a abre
+  const [catalogoPedido, setCatalogoPedido] = useState(false)
+  const tentarCatalogo = () => { setCatalogoFalhou(false); setCatalogoPedido(true); setTentativaCatalogo((n) => n + 1) }
   // Nome fantasia por CNPJ (só existe no app; pedido do Ivan, 08/10): é o nome que as linhas mostram; a razão social fica no detalhe.
   const [fantasias, setFantasias] = useState<Record<string, string>>({})
   useEffect(() => {
@@ -1233,7 +1235,7 @@ export default function NotaSefaz() {
 
   // a lista de insumos também dá a unidade do estoque no detalhe de uma nota lançada aberta (regra do Ivan, 09/10) e as últimas compras de cada produto: com o total da linha (`valor`)
   // a tela confere o preço por unidade (aviso de preço fora do normal, 29/10/2026), mesmo quando todos os itens já vêm associados do SisChef
-  const precisaCatalogo = aLancar.some((n) => n.situacao === 'na_fila' && n.itens.length > 0 || n.itens.some((it) => !itemAssociado(it) || (typeof it.valor === 'number' && it.valor > 0))) || expandido !== null // OR-16: a caixa de "Editar produto" também precisa da lista
+  const precisaCatalogo = aLancar.some((n) => n.itens.some((it) => !itemAssociado(it) || (typeof it.valor === 'number' && it.valor > 0))) || expandido !== null || catalogoPedido
   useEffect(() => {
     if (!precisaCatalogo || catalogo !== null) return
     let vivo = true

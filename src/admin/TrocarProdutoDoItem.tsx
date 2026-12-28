@@ -3,7 +3,7 @@
 // (cot_nfe_trocar_produto): nada muda no SisChef agora; ao lançar, o robô troca o produto lá antes de lançar. Convive com o "Editar" da conversão (ConversaoItemAssociado).
 // Estados: sem troca = só o botão; troca completa = a frase "Vai trocar de X para Y ao lançar" + Editar produto e Desfazer a troca; troca INCOMPLETA (falta a conversão
 // que o SisChef vai pedir) = a caixa já fica aberta, como a de item sem produto; troca velha (o produto do item mudou no SisChef) = só o aviso, sem valer.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import AssociarProduto from './AssociarProduto'
 import { AVISO_TROCA_VELHA, textoDaTroca } from './notaSefazRegras'
 import type { AssociacaoApp, ItemNotaSefaz, ProdutoCatalogo } from '../lib/tipos'
@@ -33,6 +33,8 @@ export function TrocarProdutoDoItem({ item, n, notaChave, nomeNoSischef, troca, 
   const [desfazendo, setDesfazendo] = useState(false)
   const incompleta = troca != null && !completa
   const mostrarCaixa = aberta || incompleta
+  // a lista de produtos só é lida quando a caixa abre (a nota inteira não a pede: todos os itens já têm produto)
+  useEffect(() => { if (mostrarCaixa && catalogo === null) aoTentarCatalogo?.() }, [mostrarCaixa, catalogo]) // eslint-disable-line react-hooks/exhaustive-deps
   const decisaoAtual = troca ?? null
 
   async function desfazer() {
