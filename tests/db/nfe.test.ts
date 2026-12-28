@@ -972,6 +972,144 @@ describe('Fase 3 — conversão de item que JÁ vem associado no SisChef com UN 
   })
 })
 
+describe('OR-16 — trocar o produto de um item que o SisChef já associou (cot_nfe_trocar_produto)', () => {
+  const atual = bancoRecebimento(null)
+  const banco = async () => atual()
+  const OLEO = 3138573
+  const LEITE = 3469626
+  const REQ = 1855900 // o produto errado que o SisChef associou sozinho (ex.: "REQ. CHEDDAR - INSUMOS")
+  const trocar = (db: PGlite, quem: string, n: number | null, produto: number | null, conversao: number | null = null, chave = CHAVE) =>
+    chamar(db, quem, 'cot_nfe_trocar_produto($1, $2, $3, $4::numeric)', [chave, n, produto, conversao])
+  async function decisoes(db: PGlite): Promise<Json> {
+    const [r] = await como(db, ADMIN, 'select associacoes_app, itens, situacao from cot_nfe where chave = $1', [CHAVE])
+    return r
+  }
+  async function catalogo(db: PGlite) {
+    await db.exec(`
+      insert into semanas (data_referencia, status) values ('2026-10-12', 'em_compra');
+      insert into itens_semana (semana_id, produto_id, produto, bebida, unidade, estoque, situacao, incluido)
+        select s.id, ${OLEO}, 'ÓLEO DE SOJA - INSUMOS (UN)', false, 'un', 1, 'Repor', true from semanas s;
+      insert into itens_semana (semana_id, produto_id, produto, bebida, unidade, estoque, situacao, incluido)
+        select s.id, ${LEITE}, 'LEITE CONDESSADO  - INSUMOS (KG)', false, 'kg', 1, 'Repor', true from semanas s;`)
+  }
+  // item 1 já associado no SisChef (produto errado); item 2 sem produto; item 3 "decidido só pelo painel"
+  const trio = () => nota({ itens: [
+    nfeItem({ produto_id: String(REQ), associacao: 'sischef', produto_nome: 'REQ. CHEDDAR - INSUMOS', descricao: 'CÓD. FOR: 1 REQ. CHEDDAR - INSUMOS' }),
+    nfeItem({ n: 2, cod_forn: '99', descricao: 'LEITE COND TIROL' }),
+    nfeItem({ n: 3, cod_forn: '98', descricao: 'OUTRO', produto_id: '8', associacao: 'painel' }),
+  ] })
+
+  it('a troca válida grava a decisão com origem "troca", o produto de antes (código e nome), quem e quando; os itens não mudam; vai para o histórico', async () => {
+    const db = await banco()
+    await catalogo(db)
+    await sync(db, [trio()])
+    await trocar(db, ADMIN, 1, OLEO)
+    const r = await decisoes(db)
+    expect(Object.keys(r.associacoes_app)).toEqual(['1'])
+    expect(r.associacoes_app['1']).toMatchObject({ produto_id: OLEO, produto_nome: 'ÓLEO DE SOJA - INSUMOS (UN)', unidade: 'un', origem: 'troca',
+      trocar_de: String(REQ), trocar_de_nome: 'REQ. CHEDDAR - INSUMOS', conversao: null })
+    expect(String(r.associacoes_app['1'].por)).toContain('@')
+    expect(Number.isNaN(Date.parse(r.associacoes_app['1'].em))).toBe(false)
+    expect((r.itens as Json[])[0].produto_id).toBe(String(REQ))        // o item da NF não foi tocado
+    expect(r.situacao).toBe('na_fila')
+    const h = await como(db, ADMIN, `select antes, depois from historico_alteracoes where tabela = 'cot_nfe' and registro = $1 order by id`, [CHAVE])
+    expect(h).toHaveLength(1)
+    expect((h[0].depois as Json).associacao_app.decisao.origem).toBe('troca')
+    await trocar(db, ADMIN, 1, LEITE, 0.395)                           // trocar de novo substitui (o "de" continua sendo o produto do SisChef) e leva a conversão
+    expect((await decisoes(db)).associacoes_app['1']).toMatchObject({ produto_id: LEITE, unidade: 'kg', conversao: 0.395, trocar_de: String(REQ) })
+  })
+
+  it('só o admin troca; a anon nem executa', async () => {
+    const db = await banco()
+    await catalogo(db)
+    await sync(db, [trio()])
+    expect(await erroDe(trocar(db, JOAO, 1, OLEO))).toBe('apenas o administrador pode fazer isso')
+    await expect(como(db, 'anon', `select cot_nfe_trocar_produto($1, 1, ${OLEO})`, [CHAVE])).rejects.toThrow(/permission denied/)
+    expect((await decisoes(db)).associacoes_app).toBeNull()
+  })
+
+  it('recusa: item sem produto, item "painel" (mandam usar a caixa normal), mesmo produto, produto fora da lista, nota e item que não existem', async () => {
+    const db = await banco()
+    await catalogo(db)
+    await sync(db, [trio()])
+    const usarCaixa = 'este item não tem produto do SisChef: escolha o produto na caixa de associação'
+    expect(await erroDe(trocar(db, ADMIN, 2, OLEO))).toBe(usarCaixa)
+    expect(await erroDe(trocar(db, ADMIN, 3, OLEO))).toBe(usarCaixa)
+    expect(await erroDe(trocar(db, ADMIN, 1, REQ))).toBe('este já é o produto do item no SisChef')
+    expect(await erroDe(trocar(db, ADMIN, 1, 999999))).toBe('produto fora da lista de insumos')
+    expect(await erroDe(trocar(db, ADMIN, 9, OLEO))).toBe('item não encontrado na nota')
+    expect(await erroDe(trocar(db, ADMIN, 1, OLEO, 1, CHAVE2))).toBe('nota não encontrada')
+    expect((await decisoes(db)).associacoes_app).toBeNull()                 // nenhuma recusa deixou rastro
+    expect(await como(db, ADMIN, `select count(*)::int as n from historico_alteracoes where tabela = 'cot_nfe'`)).toEqual([{ n: 0 }])
+  })
+
+  it('a conversão inválida é recusada (zero, negativa, acima de 10000, mais de 4 casas)', async () => {
+    const db = await banco()
+    await catalogo(db)
+    await sync(db, [trio()])
+    for (const [v, erro] of [[0, 'a conversão precisa ser maior que zero e até 10000'], [-1, 'a conversão precisa ser maior que zero e até 10000'],
+      [10001, 'a conversão precisa ser maior que zero e até 10000'], [0.12345, 'a conversão aceita no máximo 4 casas decimais']] as const) {
+      expect(await erroDe(trocar(db, ADMIN, 1, OLEO, v))).toBe(erro)
+    }
+    expect((await decisoes(db)).associacoes_app).toBeNull()
+  })
+
+  it('só nota na fila e sem robô mexendo: recusa lançada, descartada, pela metade e lançando agora; aceita "revisar" e reserva presa (> 30 min)', async () => {
+    const db = await banco()
+    await fixarRelogio(db, '2026-10-20T15:00:00Z')
+    await catalogo(db)
+    await sync(db, [trio()])
+    const marcar = (estado: string | null, minutosAtras: number | null) => db.query(
+      `update cot_nfe set lancamento_estado = $1, lancamento_em = case when $2::int is null then null else cot_agora() - make_interval(mins => $2::int) end where chave = $3`,
+      [estado, minutosAtras, CHAVE])
+    await marcar('erro', null)
+    expect(await erroDe(trocar(db, ADMIN, 1, OLEO))).toBe('esta nota ficou pela metade: confira no SisChef')
+    await marcar('lancando', 5)
+    expect(await erroDe(trocar(db, ADMIN, 1, OLEO))).toBe('o robô está lançando esta nota agora: aguarde terminar')
+    for (const [estado, min] of [['revisar', null], ['lancando', 31]] as const) {
+      await marcar(estado, min)
+      await trocar(db, ADMIN, 1, OLEO)
+      expect([estado, (await decisoes(db)).associacoes_app['1'].produto_id]).toEqual([estado, OLEO])
+      await trocar(db, ADMIN, 1, null)
+    }
+    await marcar(null, null)
+    await chamar(db, ADMIN, 'cot_nfe_descartar($1, $2)', [CHAVE, 'teste'])
+    expect(await erroDe(trocar(db, ADMIN, 1, OLEO))).toMatch(/descartada/)
+    await chamar(db, ADMIN, 'cot_nfe_restaurar($1)', [CHAVE])
+    await chamar(db, 'anon', 'cot_nfe_marcar_lancadas($1, $2::jsonb)',
+      [SEGREDO, JSON.stringify([{ chave: CHAVE, nf_sischef: 'NF 9', lancada_em: '2026-10-20T14:00:00Z' }])])
+    expect(await erroDe(trocar(db, ADMIN, 1, OLEO))).toBe('esta nota não está mais na fila: não dá para trocar o produto')
+  })
+
+  it('desfazer (produto nulo) apaga SÓ a decisão de troca; a conversão de origem "sischef" e a decisão do app ficam; sem decisão não dá erro', async () => {
+    const db = await banco()
+    await catalogo(db)
+    await sync(db, [trio()])
+    await trocar(db, ADMIN, 1, OLEO)
+    await trocar(db, ADMIN, 1, null)
+    expect((await decisoes(db)).associacoes_app).toBeNull()                 // voltou a NULL, não {}
+    await trocar(db, ADMIN, 1, null)                                        // nada a desfazer: sem erro
+    await chamar(db, ADMIN, 'cot_nfe_converter_item($1, 1, 2::numeric)', [CHAVE])
+    await trocar(db, ADMIN, 1, null)
+    expect((await decisoes(db)).associacoes_app['1']).toMatchObject({ origem: 'sischef', conversao: 2 }) // a conversão do SisChef não é desta função
+    await db.query(`update cot_nfe set associacoes_app = '{"2": {"produto_id": 1, "origem": "lista"}}'::jsonb where chave = $1`, [CHAVE])
+    await trocar(db, ADMIN, 2, null)
+    expect((await decisoes(db)).associacoes_app['2'].origem).toBe('lista')
+    const h = await como(db, ADMIN, `select antes, depois from historico_alteracoes where tabela = 'cot_nfe' and registro = $1 order by id`, [CHAVE])
+    expect((h[1].antes as Json).associacao_app.decisao.origem).toBe('troca') // o desfazer ficou no histórico
+    expect((h[1].depois as Json).associacao_app.decisao).toBeNull()
+  })
+
+  it('a caixa normal (cot_nfe_associar) continua recusando item já associado no SisChef; a assinatura de trocar é única', async () => {
+    const db = await banco()
+    await catalogo(db)
+    await sync(db, [trio()])
+    expect(await erroDe(chamar(db, ADMIN, 'cot_nfe_associar($1, $2, $3)', [CHAVE, 1, OLEO]))).toBe('este item já está associado no SisChef')
+    const r = await db.query<{ f: string }>(`select regexp_replace(p.oid::regprocedure::text, '\\s', '', 'g') as f from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'cot_nfe_trocar_produto'`)
+    expect(r.rows.map((x) => x.f.replace(/^public\./, ''))).toEqual(['cot_nfe_trocar_produto(text,integer,bigint,numeric)'])
+  })
+})
+
 describe('Fase 3 — parcelas digitadas pelo Ivan (cot_nfe.parcelas_manuais)', () => {
   const atualF3D = bancoRecebimento(null)
   const bancoF3D = async () => atualF3D()

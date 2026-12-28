@@ -421,6 +421,9 @@ export interface AssociacaoApp {
   conversao?: number | null
   /** De onde veio a decisão: app/lista/sugestao = produto escolhido no app; "sischef" = SÓ a conversão de um item que já vem associado do SisChef. */
   origem?: string | null
+  /** OR-16, só em decisão de TROCA (origem "troca"): o produto que o SisChef tinha associado ao item (código, como texto) e o nome dele. */
+  trocar_de?: string | null
+  trocar_de_nome?: string | null
   por?: string | null
   em?: string | null
 }

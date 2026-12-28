@@ -1017,7 +1017,7 @@ export async function unidadeDoProdutoNaPlanilha(produtoId: number | string): Pr
 function mensagemDaAssociacao(e: unknown): string {
   const texto = e instanceof Error ? e.message : ''
   if (/administrador/i.test(texto)) return 'Só o administrador pode fazer isso.'
-  if (/nota não encontrada|não está mais na fila|descartada|pela metade|lançando esta nota|item não encontrado|já está associado|ainda não está associado|código do produto|fora da lista|a conversão/i.test(texto)) {
+  if (/nota não encontrada|não está mais na fila|descartada|pela metade|lançando esta nota|item não encontrado|já está associado|ainda não está associado|não tem produto do SisChef|já é o produto|código do produto|fora da lista|a conversão/i.test(texto)) {
     const t = comoExcluir(texto)
     return t.charAt(0).toUpperCase() + t.slice(1) + '.'
   }
@@ -1031,6 +1031,15 @@ function mensagemDaAssociacao(e: unknown): string {
  */
 export async function associarItem(chave: string, n: number, produtoId: number | null, conversao: number | null = null): Promise<void> {
   try { await chamar('cot_nfe_associar', { p_chave: chave, p_n: n, p_produto_id: produtoId, p_conversao: conversao }) }
+  catch (e) { throw new ErroApi(mensagemDaAssociacao(e), e instanceof ErroApi ? e.status : undefined) }
+}
+/**
+ * OR-16 (28/12/2026): TROCA o produto de um item que o SisChef (ou o robô) já associou sozinho a um produto errado (cot_nfe_trocar_produto, admin).
+ * Grava a decisão de troca (origem "troca", com o produto de antes); ao lançar, o robô troca no SisChef antes de lançar. `produtoId` nulo DESFAZ só a troca
+ * (volta ao produto do SisChef). `conversao` como em associarItem. Nada muda no SisChef aqui.
+ */
+export async function trocarProdutoDoItem(chave: string, n: number, produtoId: number | null, conversao: number | null = null): Promise<void> {
+  try { await chamar('cot_nfe_trocar_produto', { p_chave: chave, p_n: n, p_produto_id: produtoId, p_conversao: conversao }) }
   catch (e) { throw new ErroApi(mensagemDaAssociacao(e), e instanceof ErroApi ? e.status : undefined) }
 }
 /**

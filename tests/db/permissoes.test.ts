@@ -127,6 +127,8 @@ const DO_APP = [
   'cot_nfe_produto_lembrado(text)',
   'cot_nfe_associar_lembrado(text,integer,bigint,numeric)',
   'cot_nfe_recusar_lembrado(text,integer)',
+  // OR-16 (20261231000004): trocar o produto de um item que o SisChef já associou (admin; só decisão, nada muda no SisChef)
+  'cot_nfe_trocar_produto(text,integer,bigint,numeric)',
 ]
 
 /** A página do vendedor (chave anônima): estas duas + as 7 do robô de NF-e (só com o segredo, Fase 2 D; a 4ª,
