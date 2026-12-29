@@ -237,6 +237,36 @@ export function conversaoDeItemAssociado(n: NotaSefazLista, it: ItemNotaSefaz): 
   return d != null && (d.origem ?? '').trim().toLowerCase() === 'sischef' ? conversaoDaDecisao(d) : null
 }
 
+// ---------- OR-16: trocar o produto de um item que o SisChef (ou o robô) já associou
+/** O produto que o item tem no SisChef, como texto de código ("" quando não tem). */
+const codigoDoItem = (it: ItemNotaSefaz): string => String(it.produto_id ?? '').trim()
+const ehTroca = (d: AssociacaoApp | undefined | null): d is AssociacaoApp => d != null && (d.origem ?? '').trim().toLowerCase() === 'troca'
+/**
+ * A TROCA que o Ivan escolheu para um item que já vem associado do SisChef (decisão com origem "troca"), ou null. Só VALE enquanto o produto que ele
+ * trocou (`trocar_de`) ainda é o do item no SisChef: se o item mudou lá, a troca ficou velha (trocaVelhaDoItem) e o robô não a aplica.
+ */
+export function trocaDoItem(n: NotaSefazLista, it: ItemNotaSefaz): AssociacaoApp | null {
+  if (it.n == null || !itemAssociado(it)) return null
+  const d = n.associacoes_app?.[String(it.n)]
+  return ehTroca(d) && String(d.trocar_de ?? '').trim() === codigoDoItem(it) ? d : null
+}
+/** A troca gravada que NÃO vale mais, porque o produto do item mudou no SisChef depois dela (a tela avisa e deixa desfazer ou trocar de novo). */
+export function trocaVelhaDoItem(n: NotaSefazLista, it: ItemNotaSefaz): AssociacaoApp | null {
+  if (it.n == null || !itemAssociado(it)) return null
+  const d = n.associacoes_app?.[String(it.n)]
+  return ehTroca(d) && String(d.trocar_de ?? '').trim() !== codigoDoItem(it) ? d : null
+}
+export const AVISO_TROCA_VELHA = 'A troca ficou velha: o produto do item mudou no SisChef. Troque de novo ou desfaça a troca.'
+/** "Vai trocar de X para Y ao lançar (você escolheu em dd/mm hh:mm)" — a frase da troca completa; a data sai quando a decisão não a trouxe. */
+export function textoDaTroca(d: AssociacaoApp): string {
+  const de = (d.trocar_de_nome ?? '').trim() || `produto ${d.trocar_de ?? ''}`.trim()
+  const t = d.em ? new Date(d.em) : null
+  const quando = t && !Number.isNaN(t.getTime())
+    ? ` (você escolheu em ${String(t.getDate()).padStart(2, '0')}/${String(t.getMonth() + 1).padStart(2, '0')} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')})`
+    : ''
+  return `Vai trocar de ${de} para ${d.produto_nome} ao lançar${quando}`
+}
+
 /** A conversão da decisão foi informada (número > 0)? A régua é a mesma da caixa de associação (associacaoRegras.conversaoDaDecisao). */
 const conversaoInformada = (d: AssociacaoApp): boolean => conversaoDaDecisao(d) != null
 /**
@@ -271,6 +301,9 @@ export function itensNoMesmoProduto(n: NotaSefazLista): ProdutoEmDoisItens[] {
     if (itemSemProduto(it)) {
       const d = decisaoDoItem(n, it)
       if (d != null) { id = Number(d.produto_id); nome = d.produto_nome }
+    } else if (trocaDoItem(n, it) != null) { // troca válida: conta o produto NOVO (OR-16)
+      const d = trocaDoItem(n, it) as AssociacaoApp
+      id = Number(d.produto_id); nome = d.produto_nome
     } else {
       id = Number(String(it.produto_id).trim())
       nome = (it.produto_nome ?? '').trim() || `produto ${id}`
@@ -296,6 +329,8 @@ export const decisaoCompleta = (it: ItemNotaSefaz, d: AssociacaoApp | null): boo
  */
 export function itemPedeAcao(n: NotaSefazLista, it: ItemNotaSefaz): boolean {
   if (itemSemProduto(it)) return faltaNaDecisao(it, decisaoDoItem(n, it)) != null
+  const troca = trocaDoItem(n, it) // OR-16: troca incompleta (falta a conversão obrigatória) pede ação, como item sem produto
+  if (troca != null) return faltaNaDecisao(it, troca) != null
   return itemPedeConversao(n, it) && conversaoDeItemAssociado(n, it) == null
 }
 
@@ -470,8 +505,9 @@ export interface PendenciaParaLancar extends PendenciaSischef { n: number | null
 export function pendenciasParaLancar(n: NotaSefazLista): PendenciaParaLancar[] {
   const pendencias: PendenciaParaLancar[] = []
   for (const it of n.itens) {
-    if (!itemSemProduto(it)) continue
-    const d = decisaoDoItem(n, it)
+    // OR-16: item que veio associado mas tem troca válida AINDA incompleta trava como item sem produto (o produto que conta é o NOVO)
+    const d = itemSemProduto(it) ? decisaoDoItem(n, it) : trocaDoItem(n, it)
+    if (!itemSemProduto(it) && d == null) continue
     const falta = faltaNaDecisao(it, d)
     if (falta == null) continue
     pendencias.push({
@@ -491,12 +527,15 @@ export function pendenciasParaLancar(n: NotaSefazLista): PendenciaParaLancar[] {
 export interface AssociacaoPeloRobo {
   n: number; descricao: string; produto_id: number; produto_nome: string; conversao: number | null; unidadeNota: string | null; unidadeProduto: string | null
   unidadeIncerta: boolean
+  /** OR-16: quando é uma TROCA (o item veio associado do SisChef), o produto de que o robô vai trocar; null = associação normal. */
+  trocarDe?: { codigo: string; nome: string } | null
 }
 export function associacoesPeloRobo(n: NotaSefazLista): AssociacaoPeloRobo[] {
   const lista: AssociacaoPeloRobo[] = []
   for (const it of n.itens) {
-    if (!itemSemProduto(it) || it.n == null) continue
-    const d = decisaoDoItem(n, it)
+    if (it.n == null) continue
+    const semProduto = itemSemProduto(it)
+    const d = semProduto ? decisaoDoItem(n, it) : trocaDoItem(n, it)
     if (d == null || faltaNaDecisao(it, d) != null) continue
     const conversao = conversaoDaDecisao(d)
     lista.push({
@@ -504,6 +543,7 @@ export function associacoesPeloRobo(n: NotaSefazLista): AssociacaoPeloRobo[] {
       conversao, unidadeNota: it.unidade_sischef ?? null, unidadeProduto: d.unidade ?? null,
       // sem conversão informada, a dúvida existe quando o app só desconfia das unidades (não "oculta") OU quando a nota nem trouxe a unidade
       unidadeIncerta: conversao == null && (rotuloUnidade(it.unidade_sischef) === '' || situacaoConversao(it.unidade_sischef, d.unidade) !== 'oculta'),
+      ...(semProduto ? {} : { trocarDe: { codigo: String(d.trocar_de ?? ''), nome: (d.trocar_de_nome ?? '').trim() || `produto ${d.trocar_de ?? ''}` } }),
     })
   }
   return lista

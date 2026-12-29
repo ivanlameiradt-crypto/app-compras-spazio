@@ -20,6 +20,7 @@ import LerBoletoPorFoto from './LerBoletoPorFoto'
 import type { BoletoLido } from './boletoRegras'
 import { conversaoDaDecisao, nomeParaMostrar, rotuloUnidade, textoConversao } from './associacaoRegras'
 import { ConversaoItemAssociado } from './ConversaoItemAssociado'
+import { TrocarProdutoDoItem } from './TrocarProdutoDoItem'
 import { memoriaDoItem } from './embalagemLembrada'
 import { AVISO_DESCRICAO_MUDOU, descricaoMudou, oQueFazerComOLembrado, precisaRecusarLembrado, produtoLembradoDoItem, textoAssociadoSozinho, textoUsarLembrado, type ProdutoLembrado } from './produtoLembrado'
 import AvisoPreco from './AvisoPreco'
@@ -30,11 +31,11 @@ import { avisoDePrecoDoItem, itensComPrecoAcimaDoHabitual, itensComPrecoForaDoNo
 import { detalheDoPrecoForaDoNormal, textoAcimaDoHabitual } from './precoForaDoNormal'
 import {
   AVISO_BONIFICACAO_COM_BOLETO, AVISO_FALTA_CONVERSAO, AVISO_FORMA_NAO_PROVADA, AVISO_ITAU_EXTINTA, AVISO_PRESA, FORMA_ITAU_EXTINTA, FORMA_SO_ESTOQUE, OPCAO_BONIFICACAO, OPCOES_ANTES_DO_PIX, OPCOES_DEPOIS_DO_PIX, OPCOES_PIX,
-  TEXTO_BONIFICACAO_DEVOLVIDA, TEXTO_CONFIRMA_BONIFICACAO, associacoesPeloRobo, bloqueiosDaNota, bonificacaoComBoletos, bonificacaoSemCobranca, cfopsDaBonificacao, devolvidaPorFormaDeBonificacao,
+  TEXTO_BONIFICACAO_DEVOLVIDA, TEXTO_CONFIRMA_BONIFICACAO, associacoesPeloRobo, bloqueiosDaNota, trocaDoItem, trocaVelhaDoItem, decisaoCompleta, bonificacaoComBoletos, bonificacaoSemCobranca, cfopsDaBonificacao, devolvidaPorFormaDeBonificacao,
   formaInicial, formaNaoProvada, FORNECEDORES_XML_SEM_PAGAMENTO, bloqueioDeProduto, decisaoDoItem, descartadaVoltouComItens, guardarRascunhoDasParcelas,
   limparRascunhoDasParcelas, rascunhoDasParcelas, formaPadraoDoFornecedor, formatarValorBr, fornecedorAprendido, itemAssociado, lancandoPresa, lembrarForma, quemEstaLancando,
   linhasIniciais, motivoDoDescarte, parseValorBr, dividirEmParcelas, pendenciasParaLancar, podeDescartar, precisaDigitarParcelas, prontidaoDaNota, resumoFinanceiro, rotuloForma,
-  textoDoEstado, listaParadaDesde, freteAberto, traduzirMotivo, validarParcelasDigitadas, ehPagamentoSemanal, planoSemanal, decisaoCompleta, itemPedeAcao, itemPedeConversao, conversaoDeItemAssociado,
+  textoDoEstado, listaParadaDesde, freteAberto, traduzirMotivo, validarParcelasDigitadas, ehPagamentoSemanal, planoSemanal, itemPedeAcao, itemPedeConversao, conversaoDeItemAssociado,
   etiquetaDaNota, itensNoMesmoProduto, parouPorXmlNaoLido, passageiroDaNota, planoTirarConversao, planoConversaoSugerida, planoBoletosDaNota, planoFormaLembrada, type LinhaParcela, type PlanoSemanal, type ResultadoParcelas,
 } from './notaSefazRegras'
 import TituloDaTela from '../components/TituloDaTela'
@@ -100,7 +101,7 @@ function TickOk({ rotulo = 'produto associado no SisChef', testid = 'item-ok' }:
 }
 
 /** "Conferir": o que foi associado a cada item e o financeiro (boletos contra o valor da nota), para o Ivan abrir e checar. */
-function PainelConferir({ nota, catalogo, catalogoFalhou, aoTentarCatalogo, podeAssociar, salvarAssociacao, salvarConversaoItem, memoria, esquecerEmbalagem, lembrados = null }: {
+function PainelConferir({ nota, catalogo, catalogoFalhou, aoTentarCatalogo, podeAssociar, salvarAssociacao, salvarTroca, salvarConversaoItem, memoria, esquecerEmbalagem, lembrados = null }: {
   nota: NotaSefazLista
   /** Lista de insumos do app (null = carregando) e se a leitura dela falhou. */
   catalogo: ProdutoCatalogo[] | null
@@ -110,6 +111,8 @@ function PainelConferir({ nota, catalogo, catalogoFalhou, aoTentarCatalogo, pode
   /** Dá para escolher produto agora? Não, se o robô está lançando a nota ou ela ficou pela metade (o banco também recusa). */
   podeAssociar: boolean
   salvarAssociacao: (n: number, produtoId: number | null, lembrar?: boolean, conversao?: number | null) => Promise<void>
+  /** OR-16: guarda a TROCA do produto de um item que já vem associado do SisChef (produto nulo desfaz só a troca). */
+  salvarTroca: (n: number, produtoId: number | null, lembrar?: boolean, conversao?: number | null) => Promise<void>
   /** Guarda a conversão de um item que já vem associado do SisChef com UN DIFERE (nula desfaz). */
   salvarConversaoItem: (n: number, conversao: number | null) => Promise<void>
   /** O que o robô lembra das notas já lançadas (memória de embalagem; vazia se ainda não leu ou se a leitura falhou) e o botão Esquecer. */
@@ -133,6 +136,11 @@ function PainelConferir({ nota, catalogo, catalogoFalhou, aoTentarCatalogo, pode
   const confirmados = todos.filter(({ it }) => !itemPedeAcao(nota, it))
   const itemDoPainel = (it: ItemNotaSefaz, i: number) => {
     const ok = itemAssociado(it)
+    const troca = trocaDoItem(nota, it) // OR-16: a troca que o Ivan escolheu para este item que veio associado (só vale se o produto do SisChef ainda é o que ela quer trocar)
+    const trocaVelha = trocaVelhaDoItem(nota, it)
+    const trocaIncompleta = troca != null && !decisaoCompleta(it, troca)
+    // "Editar produto": item que vem associado, nota na fila e o robô sem estar lançando (o banco também recusa)
+    const podeTrocar = ok && it.n != null && nota.situacao === 'na_fila' && podeAssociar
     const decisao = decisaoDoItem(nota, it) // o que o Ivan confirmou NO APP para este item (só existe se ele ainda não tem produto no SisChef)
     const conversao = conversaoDaDecisao(decisao) // o que o robô vai digitar no modal de conversão do SisChef (null = nada)
     // o rótulo do ✓ de confirmado também lê a conversão (leitor de tela), já que o texto dela fica na linha "confirmado no app" embaixo
@@ -159,7 +167,7 @@ function PainelConferir({ nota, catalogo, catalogoFalhou, aoTentarCatalogo, pode
         {/* Decisão ainda INCOMPLETA (falta a conversão): sem ✓ e sem repetir o nome aqui — o cartão logo embaixo mostra "Produto que eu indiquei" e o botão Confirmar. */}
         {(!decisao || decisaoCompleta(it, decisao)) && (
           <b className="produto">
-            {ok && <TickOk />}
+            {ok && !trocaIncompleta && <TickOk />}
             {decisao && <TickOk rotulo={rotuloConfirmado} testid="item-confirmado" />}
             <span>{decisao ? nomeParaMostrar(catalogo, decisao.produto_id, decisao.produto_nome).nome : nomeDoProduto(it)}{(ok || decisao) && <Origem de="sischef" />}</span>
           </b>
@@ -178,9 +186,14 @@ function PainelConferir({ nota, catalogo, catalogoFalhou, aoTentarCatalogo, pode
           <AssociarProduto item={it} n={it.n} catalogo={catalogo} catalogoFalhou={catalogoFalhou} aoTentarCatalogo={aoTentarCatalogo} decisao={decisao} salvar={salvarAssociacao} notaChave={nota.chave} lembrada={lembrada} />
         )}
         {/* Item que já vem associado, mas o SisChef o marcou UN DIFERE: aparece SÓ quando o robô parou pedindo (ou o Ivan já informou) — vazio, para o Ivan dizer o número */}
-        {ok && it.n != null && (
+        {ok && it.n != null && troca == null && (
           <ConversaoItemAssociado item={{ ...it, n: it.n }} atual={conversaoDeItemAssociado(nota, it)} pede={itemPedeConversao(nota, it)}
             desabilitado={!podeAssociar} salvar={salvarConversaoItem} buscarUnidade={api.unidadeDoProdutoNaPlanilha} lembrada={lembrada} esquecer={esquecerEmbalagem} />
+        )}
+        {/* OR-16: trocar o produto de um item que o SisChef já associou (o botão só existe com a nota na fila e o robô sem lançar; a troca já gravada continua aparecendo) */}
+        {ok && it.n != null && (podeTrocar || troca != null || trocaVelha != null) && (
+          <TrocarProdutoDoItem item={it} n={it.n} notaChave={nota.chave} nomeNoSischef={nomeDoProduto(it)} troca={troca} trocaVelha={trocaVelha}
+            completa={troca != null && !trocaIncompleta} desabilitado={!podeTrocar} catalogo={catalogo} catalogoFalhou={catalogoFalhou} aoTentarCatalogo={aoTentarCatalogo} salvar={salvarTroca} />
         )}
         <AvisoPreco aviso={avisoPreco} />
       </li>
@@ -500,6 +513,8 @@ interface PropsNota {
   recarregar: () => Promise<void>
   /** Mostra já, na lista da tela, a decisão de produto/conversão que acabou de ser gravada (a releitura pode falhar e deixar a tela velha). */
   aplicarDecisao: (chave: string, n: number, produtoId: number | null, conversao: number | null) => void
+  /** OR-16: o mesmo para a TROCA do produto de um item que já vem associado. */
+  aplicarTroca: (chave: string, n: number, produtoId: number | null, conversao: number | null) => void
   /** Outra nota está 'lancando' (o robô é um por vez: o GitHub guarda só 1 disparo pendente e cancelaria o resto): quem é ela ("A LTDA · NF 000094915"); null = nenhuma. */
   outraLancando: string | null
   /** Algum "Confirmar" está enviando agora (nesta ou em outra nota). */
@@ -519,7 +534,7 @@ interface PropsNota {
   esquecerEmbalagem: (linha: NfeAprendizado) => Promise<void>
   recarregarMemoria: () => Promise<void>
 }
-function NotaALancar({ nota, nomeExibido, padroes, seguidas, recarregar, aplicarDecisao, outraLancando, emEnvio, iniciarEnvio, fimEnvio, catalogo, catalogoFalhou, tentarCatalogo, recarregarCatalogo, memoria, esquecerEmbalagem, recarregarMemoria }: PropsNota) {
+function NotaALancar({ nota, nomeExibido, padroes, seguidas, recarregar, aplicarDecisao, aplicarTroca, outraLancando, emEnvio, iniciarEnvio, fimEnvio, catalogo, catalogoFalhou, tentarCatalogo, recarregarCatalogo, memoria, esquecerEmbalagem, recarregarMemoria }: PropsNota) {
   // Só a escolha do usuário fica aqui; sem escolha, vale a forma gravada na nota / lembrada do fornecedor / Boleto.
   const [escolha, setEscolha] = useState<string | null>(null)
   const [confirmando, setConfirmando] = useState(false)
@@ -621,6 +636,13 @@ function NotaALancar({ nota, nomeExibido, padroes, seguidas, recarregar, aplicar
       }
     }
     await recarregar() // a decisão vem do banco: o item passa a mostrar o ✓ de confirmado
+  }
+
+  /** OR-16: grava (ou desfaz, com produto nulo) a TROCA do produto de um item que o SisChef já associou; a tela já reflete o gravado e a releitura confirma. */
+  async function salvarTroca(n: number, produtoId: number | null, _lembrar = false, conversao: number | null = null) {
+    await api.trocarProdutoDoItem(nota.chave, n, produtoId, conversao ?? null)
+    aplicarTroca(nota.chave, n, produtoId, conversao ?? null)
+    await recarregar()
   }
 
   // Produto lembrado por fornecedor (pedido do Ivan, 14/11/2026): o produto que ele escolheu nas notas JÁ LANÇADAS deste CNPJ, por CÓD. FOR + unidade. Só é lido quando a nota
@@ -853,7 +875,7 @@ function NotaALancar({ nota, nomeExibido, padroes, seguidas, recarregar, aplicar
       {!soLancar && !exigeParcelas && prontidao.financeiro && !bloqueios.length && estado == null && (
         <div className="amarelo" data-testid="aviso-financeiro">{prontidao.financeiro}</div>
       )}
-      <PainelConferir nota={nota} catalogo={catalogo} catalogoFalhou={catalogoFalhou} aoTentarCatalogo={tentarCatalogo} podeAssociar={podeAssociar} salvarAssociacao={salvarAssociacao}
+      <PainelConferir nota={nota} catalogo={catalogo} catalogoFalhou={catalogoFalhou} aoTentarCatalogo={tentarCatalogo} podeAssociar={podeAssociar} salvarAssociacao={salvarAssociacao} salvarTroca={salvarTroca}
         salvarConversaoItem={salvarConversaoItem} memoria={memoria} esquecerEmbalagem={esquecerEmbalagem} lembrados={lembrados} />
       {/* Preço fora do normal: fica FORA do painel recolhido, para ninguém lançar sem ver. O quadro some sozinho quando o Ivan acerta a conversão do item. */}
       {precosFora.length > 0 && !robotOuMetade && (
@@ -1084,6 +1106,7 @@ function NotaALancar({ nota, nomeExibido, padroes, seguidas, recarregar, aplicar
               return (
                 <li key={a.n} data-testid="lancar-associa-item">
                   <span>item {a.n} {semCodFor(a.descricao)}</span>{' → '}
+                  {a.trocarDe && <span data-testid="lancar-troca">trocar {a.trocarDe.nome} (cód. {a.trocarDe.codigo}) por </span>}
                   <b>{nomes.nome}</b> (cód. {a.produto_id}){nomes.noSischef ? ` (no SisChef: ${nomes.noSischef})` : ''}
                   {a.conversao != null && ` · ${textoConversao(a.unidadeNota, a.unidadeProduto, a.conversao)}`}
                   {/* A unidade que a lista do app tem para este produto é um palpite (ou não existe: produto novo) e o Ivan não informou a conversão.
@@ -1150,7 +1173,9 @@ export default function NotaSefaz() {
   const [catalogoFalhou, setCatalogoFalhou] = useState(false)
   // "Tentar de novo" da caixa de associar (13/11/2026): some o aviso e a leitura da lista roda de novo
   const [tentativaCatalogo, setTentativaCatalogo] = useState(0)
-  const tentarCatalogo = () => { setCatalogoFalhou(false); setTentativaCatalogo((n) => n + 1) }
+  // OR-16: a caixa de "Editar produto" (item que o SisChef já associou) pede a lista só quando o Ivan a abre
+  const [catalogoPedido, setCatalogoPedido] = useState(false)
+  const tentarCatalogo = () => { setCatalogoFalhou(false); setCatalogoPedido(true); setTentativaCatalogo((n) => n + 1) }
   // Nome fantasia por CNPJ (só existe no app; pedido do Ivan, 08/10): é o nome que as linhas mostram; a razão social fica no detalhe.
   const [fantasias, setFantasias] = useState<Record<string, string>>({})
   useEffect(() => {
@@ -1210,7 +1235,7 @@ export default function NotaSefaz() {
 
   // a lista de insumos também dá a unidade do estoque no detalhe de uma nota lançada aberta (regra do Ivan, 09/10) e as últimas compras de cada produto: com o total da linha (`valor`)
   // a tela confere o preço por unidade (aviso de preço fora do normal, 29/10/2026), mesmo quando todos os itens já vêm associados do SisChef
-  const precisaCatalogo = aLancar.some((n) => n.itens.some((it) => !itemAssociado(it) || (typeof it.valor === 'number' && it.valor > 0))) || expandido !== null
+  const precisaCatalogo = aLancar.some((n) => n.itens.some((it) => !itemAssociado(it) || (typeof it.valor === 'number' && it.valor > 0))) || expandido !== null || catalogoPedido
   useEffect(() => {
     if (!precisaCatalogo || catalogo !== null) return
     let vivo = true
@@ -1242,6 +1267,30 @@ export default function NotaSefaz() {
         conversao,
         por: antes?.por ?? null,
         em: new Date().toISOString(),
+      }
+      return { ...nota, associacoes_app: resto }
+    }))
+  }
+
+  /** OR-16: como `aplicarDecisao`, mas para a TROCA (guarda de que produto do SisChef se troca); produto nulo tira só uma decisão de troca. */
+  function aplicarTroca(chave: string, n: number, produtoId: number | null, conversao: number | null) {
+    setALancar((lista) => lista.map((nota) => {
+      if (nota.chave !== chave) return nota
+      const resto = { ...(nota.associacoes_app ?? {}) }
+      const antes = resto[String(n)]
+      if (produtoId == null) {
+        if ((antes?.origem ?? '').trim().toLowerCase() === 'troca') delete resto[String(n)]
+        return { ...nota, associacoes_app: resto }
+      }
+      const item = nota.itens.find((x) => x.n === n)
+      const doCatalogo = catalogo?.find((p) => p.produto_id === produtoId)
+      resto[String(n)] = {
+        produto_id: produtoId,
+        produto_nome: doCatalogo?.nome_sischef ?? doCatalogo?.nome ?? `produto ${produtoId}`,
+        unidade: doCatalogo ? doCatalogo.unidade : null,
+        conversao, origem: 'troca',
+        trocar_de: String(item?.produto_id ?? '').trim(), trocar_de_nome: item?.produto_nome ?? null,
+        por: antes?.por ?? null, em: new Date().toISOString(),
       }
       return { ...nota, associacoes_app: resto }
     }))
@@ -1315,7 +1364,7 @@ export default function NotaSefaz() {
         : (
           <>
             <ul className="recentes">
-              {aLancar.map((n) => <NotaALancar key={n.chave} nota={n} nomeExibido={nomeDe(n)} padroes={padroes} seguidas={seguidas} recarregar={() => carregar(true)} aplicarDecisao={aplicarDecisao}
+              {aLancar.map((n) => <NotaALancar key={n.chave} nota={n} nomeExibido={nomeDe(n)} padroes={padroes} seguidas={seguidas} recarregar={() => carregar(true)} aplicarDecisao={aplicarDecisao} aplicarTroca={aplicarTroca}
                 outraLancando={quemEstaLancando(aLancar, n.chave, nomeDe)}
                 emEnvio={emEnvio} iniciarEnvio={iniciarEnvio} fimEnvio={fimEnvio} catalogo={catalogo} catalogoFalhou={catalogoFalhou} tentarCatalogo={tentarCatalogo}
                 recarregarCatalogo={recarregarCatalogo} memoria={memoria} esquecerEmbalagem={esquecerEmbalagem} recarregarMemoria={recarregarMemoria} />)}
