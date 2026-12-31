@@ -18,6 +18,7 @@ create policy nota_foto_leitura_ler on public.nota_foto_leitura for select to au
 revoke all on public.nota_foto_leitura from anon, authenticated;
 grant select on public.nota_foto_leitura to authenticated;
 grant all on public.nota_foto_leitura to service_role;
+revoke all on sequence public.nota_foto_leitura_id_seq from anon, authenticated;   -- ninguém do app usa a sequência (a função, SECURITY DEFINER, grava)
 grant usage, select on sequence public.nota_foto_leitura_id_seq to service_role;
 
 -- Reserva UMA leitura: confere os dois limites e, se couber, grava a linha. Devolve {ok, usadas_dia, usadas_usuario} ou {ok:false, motivo:'dia'|'usuario', ...}.
