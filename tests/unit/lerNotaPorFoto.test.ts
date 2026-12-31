@@ -29,4 +29,9 @@ describe('campo duvidoso em amarelo (OR-28)', () => {
     const css = readFileSync('src/styles.css', 'utf8')
     expect(css).toMatch(/label\.campo-incerto > input:not\(\[type='checkbox'\]\):not\(\[type='radio'\]\):not\(\[type='file'\]\)\s*\{[^}]*background: var\(--aviso-fundo\)/)
   })
+  it('o amarelo é mais forte (borda amarela de 2 px) e a faixa "Lendo" respeita reduced-motion', () => {
+    const css = readFileSync('src/styles.css', 'utf8')
+    expect(css).toMatch(/label\.campo-incerto > input[^{]*\{[^}]*border: 2px solid var\(--amarelo\)/)
+    expect(css).toMatch(/prefers-reduced-motion: reduce\) \{ \.lendo-nota-giro \{ animation: none/)
+  })
 })

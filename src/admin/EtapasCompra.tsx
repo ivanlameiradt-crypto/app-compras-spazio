@@ -152,10 +152,10 @@ export function EtapaItens({ linhas, catalogo, catalogoFalhou, enviando, carrega
             )}
             {l.produtoId !== null && (
               <div className="par">
-                <label>Quantidade{un ? ` (em ${un})` : ''}
+                <label className={dicas?.[l.chave]?.faltam.includes('a quantidade') ? 'campo-incerto' : undefined}>Quantidade{un ? ` (em ${un})` : ''}
                   <input type="text" inputMode="decimal" placeholder="0" value={l.quantidade} autoComplete="off" onChange={(e) => mudar(l.chave, { quantidade: e.target.value })} data-testid="quantidade-avulsa" />
                 </label>
-                <label>Preço{un ? ` por ${un} (R$)` : ' (R$)'}
+                <label className={dicas?.[l.chave]?.faltam.includes('o valor unitário') ? 'campo-incerto' : undefined}>Preço{un ? ` por ${un} (R$)` : ' (R$)'}
                   <input type="text" inputMode="decimal" placeholder="0,00" value={l.preco} autoComplete="off" onChange={(e) => mudar(l.chave, { preco: e.target.value })} data-testid="preco-avulsa" />
                 </label>
               </div>

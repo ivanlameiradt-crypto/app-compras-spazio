@@ -9,6 +9,7 @@ import * as api from '../lib/api'
 import { formatarReais } from '../lib/regras'
 import type { FormaCupom, PagamentoCupom, ProdutoCatalogo } from '../lib/tipos'
 import TituloDaTela from '../components/TituloDaTela'
+import { Icone } from '../components/Icones'
 import { useNaoEnviado } from '../lib/naoEnviado'
 import { nomeDoConhecido, type FornecedorConhecido } from './fornecedorBusca'
 import { dicaDoItem, preencherDaLeitura, type CampoNotaLido, type ItemPreenchido, type RespostaLeituraNota } from './notaFotoRegras'
@@ -245,7 +246,7 @@ export default function FiscalSemXml() {
       <p className="sub">Nota que não chegou por arquivo XML: papel, foto, PDF ou de outra empresa (ex.: SP Delivery). Entra no estoque e no financeiro da <b>I. J. Lameira Silva</b> no SisChef, com as mesmas funções do Fiscal e do Cupom.</p>
 
       <div className="chips" role="tablist" aria-label="Como informar a nota">
-        <button type="button" role="tab" className={`chip${modo === 'foto' ? ' ativo' : ''}`} aria-selected={modo === 'foto'} onClick={() => { setModo('foto'); setErroLeitura('') }} data-testid="modo-foto">Bater a foto</button>
+        <button type="button" role="tab" className={`chip${modo === 'foto' ? ' ativo' : ''}`} aria-selected={modo === 'foto'} onClick={() => { setModo('foto'); setErroLeitura('') }} data-testid="modo-foto">Foto da nota</button>
         <button type="button" role="tab" className={`chip${modo === 'digitar' ? ' ativo' : ''}`} aria-selected={modo === 'digitar'} onClick={() => setModo('digitar')} data-testid="modo-digitar">Digitar</button>
       </div>
 
@@ -253,16 +254,19 @@ export default function FiscalSemXml() {
       {modo === 'foto' && (
         <div className="etapa" data-testid="painel-foto">
           <div className="grupo">1 · Foto ou PDF da nota</div>
-          <label>Tirar a foto, escolher da galeria ou enviar um PDF
+          <label className="botao-arquivo" data-testid="sem-xml-botao-arquivo"><Icone nome="foto" tamanho={22} /> Tirar foto ou escolher arquivo
             <input ref={arquivoRef} type="file" accept="image/*,application/pdf" capture="environment" data-testid="sem-xml-arquivo" disabled={lendo}
               onChange={(e) => { const a = e.target.files?.[0]; e.target.value = ''; if (a) void lerFoto(a) }} />
           </label>
-          {lendo && <p className="sub" role="status" data-testid="sem-xml-lendo">Lendo a nota…</p>}
+          {lendo && <p className="lendo-nota" role="status" data-testid="sem-xml-lendo"><span className="lendo-nota-giro" aria-hidden="true" />Lendo a nota…</p>}
           {!lendo && foto && leitura && !leitura.fotoRuim && <p className="ok" role="status" data-testid="sem-xml-foto-recebida">Nota lida ({foto}). Confira tudo abaixo antes de lançar: nada foi lançado.</p>}
           {!lendo && leitura && leitura.fotoRuim && (
             <div className="amarelo" role="alert" data-testid="sem-xml-foto-ruim">
               <p><b>A foto não ficou boa.</b> Bata outra foto para ler melhor, ou confira e digite o que faltou.</p>
-              <button type="button" className="botao secundario" onClick={() => arquivoRef.current?.click()} data-testid="sem-xml-bater-outra">Bater outra foto</button>
+              <div className="acoes">
+                <button type="button" className="botao" onClick={() => arquivoRef.current?.click()} data-testid="sem-xml-bater-outra">Bater outra foto</button>
+                <button type="button" className="botao secundario" onClick={() => setModo('digitar')} data-testid="sem-xml-digitar-nota">Digitar a nota</button>
+              </div>
             </div>
           )}
           {!lendo && leitura && leitura.avisos.length > 0 && (
@@ -298,6 +302,7 @@ export default function FiscalSemXml() {
           <label className={incertos.has('numero') ? 'campo-incerto' : undefined} data-incerto={incertos.has('numero') ? 'sim' : undefined}>Número da nota<input type="text" inputMode="numeric" value={numero} autoComplete="off" onChange={(e) => { setNumero(e.target.value); tirarIncerto('numero'); setConfirmando(false) }} data-testid="sem-xml-numero" /></label>
           <label className={incertos.has('data') ? 'campo-incerto' : undefined} data-incerto={incertos.has('data') ? 'sim' : undefined}>Data da nota<input type="date" value={data} onChange={(e) => { setData(e.target.value); tirarIncerto('data'); setConfirmando(false) }} data-testid="sem-xml-data" /></label>
         </div>
+        {data === '' && <p className="sub" data-testid="sem-xml-dica-data">{incertos.has('data') ? 'Não consegui ler a data: digite o dia, o mês e o ano (dia/mês/ano).' : 'Digite a data como dia/mês/ano.'}</p>}
         <p className="ok" data-testid="sem-xml-destino"><b>Lança em: I. J. LAMEIRA SILVA</b> (SisChef: estoque e financeiro desta empresa), mesmo que o emissor seja outra.</p>
       </div>
 

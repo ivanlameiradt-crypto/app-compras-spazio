@@ -235,7 +235,11 @@ a.botao { display: inline-flex; text-decoration: none; }
 .nota-item { font-size: 16px; color: var(--aviso-texto); }
 .linha-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .amarelo { padding: 8px 10px; border-radius: 10px; background: var(--aviso-fundo); color: var(--aviso-texto); font-size: 16px; }
-label.campo-incerto > input:not([type='checkbox']):not([type='radio']):not([type='file']) { background: var(--aviso-fundo); }
+label.campo-incerto > input:not([type='checkbox']):not([type='radio']):not([type='file']) { background: var(--aviso-fundo); border: 2px solid var(--amarelo); color: var(--texto); }
+.lendo-nota { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 14px; background: var(--aviso-fundo); color: var(--aviso-texto); border: 2px solid var(--amarelo); font-size: 18px; font-weight: 700; }
+.lendo-nota-giro { width: 22px; height: 22px; flex: none; border-radius: 50%; border: 3px solid currentColor; border-right-color: transparent; animation: lendo-giro 1s linear infinite; }
+@keyframes lendo-giro { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .lendo-nota-giro { animation: none; border-right-color: currentColor; } }
 .avisos-leitura { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
 /* o aviso de "Precisa de você" vem em 3 linhas (nada foi lançado / por quê / o que fazer): respeita as quebras de linha do texto */
 .nota-lancar [data-testid="status-nota"] { white-space: pre-line; line-height: 1.45; }
