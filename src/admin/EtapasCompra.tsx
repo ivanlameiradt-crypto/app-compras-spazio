@@ -1,5 +1,7 @@
 // Etapas de fornecedor e de itens, compartilhadas pela "Compras avulsas" e pela "Fiscal sem XML" (29/11/2026): mesma busca, mesmo cadastro, mesma unidade do banco.
 // Os dados ficam no pai (componentes controlados); aqui só a tela.
+import type { ReactNode } from 'react'
+import { Icone } from '../components/Icones'
 import * as api from '../lib/api'
 import { formatarReais } from '../lib/regras'
 import { CONTAS_PIX, CONTA_DINHEIRO, CONTA_TESOURARIA } from '../cupom/formasPagamento'
@@ -92,13 +94,16 @@ export function EtapaFornecedor({ fornecedor, buscaForn, conhecidos, cadastrando
 }
 
 /** Ajuda por item quando a linha veio da leitura da nota por foto (OR-28): o que a nota diz, alerta de unidade e o que a IA não leu. */
-export interface DicaDoItem { texto: string; alerta: string; faltam: string[] }
+/** `sugestao` = de onde veio o produto que o app já escolheu sozinho (OR-29); `candidato` = o produto mais provável quando o app NÃO escolheu. */
+export interface DicaDoItem { texto: string; alerta: string; faltam: string[]; sugestao?: string; candidato?: string; candidatoId?: number; candidatoUnidade?: string | null; aoAceitar?: () => void }
 
-export function EtapaItens({ linhas, catalogo, catalogoFalhou, enviando, carregarCatalogo, aoCadastrarProduto, mudar, adicionar, remover, dicas }: {
+export function EtapaItens({ extra, linhas, catalogo, catalogoFalhou, enviando, carregarCatalogo, aoCadastrarProduto, mudar, adicionar, remover, dicas }: {
   linhas: Linha[]; catalogo: ProdutoCatalogo[] | null; catalogoFalhou: boolean; enviando: boolean; carregarCatalogo: () => void
   aoCadastrarProduto: (novo: ProdutoCatalogo) => void
   mudar: (chave: number, parte: Partial<Linha>) => void; adicionar: () => void; remover: (chave: number) => void
   dicas?: Record<number, DicaDoItem>
+  /** OR-29: por item, o bloco da conversão de entrada no estoque (e se a quantidade e o preço ficam escondidos até o Ivan confirmar). */
+  extra?: (l: Linha) => { conteudo: ReactNode; esconderValores: boolean } | null
 }) {
   const produtoDe = (id: number | null) => (id === null ? null : catalogo?.find((p) => p.produto_id === id) ?? null)
   return (
@@ -110,9 +115,11 @@ export function EtapaItens({ linhas, catalogo, catalogoFalhou, enviando, carrega
         const achados = l.produtoId === null && catalogo ? buscarProdutos(catalogo, l.busca).itens : []
         const t = totalDaLinha(l)
         const falta = faltaNaLinha(l)
+        const ex = extra?.(l) ?? null
         return (
           <li key={l.chave} data-testid="linha-avulsa">
             <div className="linha-topo"><b>Item {i + 1}</b>
+              {l.produtoId !== null && dicas?.[l.chave]?.sugestao && <span className="etiqueta-conferir" data-testid="etiqueta-conferir"><Icone nome="alerta" tamanho={18} /> Conferir</span>}
               <button type="button" className="link" disabled={enviando} onClick={() => remover(l.chave)} aria-label={`Tirar o item ${i + 1}`}>Tirar</button>
             </div>
             {l.produtoId === null ? (
@@ -150,7 +157,8 @@ export function EtapaItens({ linhas, catalogo, catalogoFalhou, enviando, carrega
               <p className="escolhido" data-testid="produto-escolhido"><b>{p?.nome ?? `Produto ${l.produtoId}`}</b>{un && <span className="un"> · entra em {un}</span>}{' '}
                 <button type="button" className="link" disabled={enviando} onClick={() => mudar(l.chave, { produtoId: null })}>Trocar</button></p>
             )}
-            {l.produtoId !== null && (
+            {l.produtoId !== null && ex?.conteudo}
+            {l.produtoId !== null && !ex?.esconderValores && (
               <div className="par">
                 <label className={dicas?.[l.chave]?.faltam.includes('a quantidade') ? 'campo-incerto' : undefined}>Quantidade{un ? ` (em ${un})` : ''}
                   <input type="text" inputMode="decimal" placeholder="0" value={l.quantidade} autoComplete="off" onChange={(e) => mudar(l.chave, { quantidade: e.target.value })} data-testid="quantidade-avulsa" />
@@ -163,12 +171,25 @@ export function EtapaItens({ linhas, catalogo, catalogoFalhou, enviando, carrega
             {dicas?.[l.chave] && (
               <div data-testid="dica-item">
                 {dicas[l.chave].texto && <p className="sub" data-testid="dica-nota">{dicas[l.chave].texto}</p>}
-                {l.produtoId === null && <p className="amarelo" data-testid="dica-escolher">Escolha o produto da lista do app para este item.</p>}
+                {l.produtoId === null && (
+                  <div className="escolha-produto" data-testid="dica-escolher">
+                    <p><b>Escolha o produto.</b></p>
+                    {dicas[l.chave].candidatoId != null && (
+                      <button type="button" className="botao secundario usar-candidato" disabled={enviando} data-testid="usar-candidato"
+                        onClick={() => mudar(l.chave, { produtoId: dicas[l.chave].candidatoId as number, busca: '', unidade: dicas[l.chave].candidatoUnidade ?? null })}>Usar: {dicas[l.chave].candidato}</button>
+                    )}
+                  </div>
+                )}
+                {l.produtoId !== null && dicas[l.chave].sugestao && (
+                  <p className="sub" data-testid="dica-sugestao">{dicas[l.chave].sugestao}
+                    {dicas[l.chave].aoAceitar && <> <button type="button" className="botao secundario aceitar-sugestao" disabled={enviando} onClick={dicas[l.chave].aoAceitar} data-testid="aceitar-sugestao">Está certo</button></>}
+                  </p>
+                )}
                 {dicas[l.chave].alerta && l.produtoId !== null && <p className="amarelo" data-testid="dica-unidade">{dicas[l.chave].alerta}</p>}
                 {dicas[l.chave].faltam.length > 0 && <p className="amarelo" data-testid="dica-incerto">Não consegui ler {dicas[l.chave].faltam.join(' nem ')}: digite.</p>}
               </div>
             )}
-            {l.produtoId !== null && (
+            {l.produtoId !== null && !ex?.esconderValores && (
               <p className="sub" data-testid="total-linha">{t !== null && falta === '' ? <>Total do item: <b>{formatarReais(t)}</b></> : `Falta: ${falta}.`}</p>
             )}
           </li>
