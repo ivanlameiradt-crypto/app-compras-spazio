@@ -18,15 +18,25 @@ export interface SugestaoDoItem {
   origem: OrigemSugestao | null
   /** Unidade do produto (vai para a linha, como quando o Ivan escolhe à mão). */
   unidade: string | null
-  /** Quando não deu para preencher: o nome do produto mais provável, só para o Ivan ver. */
+  /** Quando não deu para preencher: o produto mais provável, só para o Ivan aceitar com um toque ("Usar: X"). */
   candidato?: string
+  candidatoId?: number
+  candidatoUnidade?: string | null
 }
 const VAZIA: SugestaoDoItem = { produtoId: null, origem: null, unidade: null }
 
 export const TEXTO_ORIGEM: Record<OrigemSugestao, string> = {
-  lembrado: 'Sugestão automática: lembrado de compras anteriores deste fornecedor. Confira.',
-  parecido: 'Sugestão automática: parecido com o nome na nota. Confira.',
+  lembrado: 'Escolhido sozinho: igual ao de compras anteriores deste fornecedor.',
+  parecido: 'Escolhido sozinho: parecido com o nome que está na nota.',
 }
+const comoCandidato = (p: ProdutoCatalogo): Pick<SugestaoDoItem, 'candidato' | 'candidatoId' | 'candidatoUnidade'> => ({ candidato: p.nome, candidatoId: p.produto_id, candidatoUnidade: p.unidade })
+
+/** Preço de referência do produto no catálogo: a compra mais recente na MESMA unidade do produto; sem ela = null (e então o "parecido" não preenche). */
+export function precoDeReferencia(p: ProdutoCatalogo): number | null {
+  const c = (p.compras ?? []).find((x) => x.preco > 0 && unidadeNorm(x.unidade) !== '' && unidadeNorm(x.unidade) === unidadeNorm(p.unidade))
+  return c ? c.preco : null
+}
+const naFaixa = (preco: number, ref: number): boolean => preco / ref >= RAZAO_PRECO_MIN - 1e-9 && preco / ref <= RAZAO_PRECO_MAX + 1e-9
 
 const unidadesDiferem = (a: string | null | undefined, b: string | null | undefined): boolean => {
   const x = unidadeNorm(a), y = unidadeNorm(b)
@@ -50,9 +60,9 @@ export function sugerirProdutoDoItem(item: ItemLido, catalogo: readonly ProdutoC
       const mesmaUnidadeDaNota = !!item.unidade && unidadeNorm(item.unidade) === unidadeNorm(l.unidade_nota)
       const preco = item.valor_unitario, ref = l.preco_ref
       const precoNaFaixa = preco != null && preco > 0 && ref != null && ref > 0 && preco / ref >= RAZAO_PRECO_MIN - 1e-9 && preco / ref <= RAZAO_PRECO_MAX + 1e-9
-      const unidadeDoProduto = !unidadesDiferem(item.unidade, p.unidade)
-      if (semConversao && mesmaUnidadeDaNota && precoNaFaixa && unidadeDoProduto) return { produtoId: p.produto_id, origem: 'lembrado', unidade: p.unidade, candidato: p.nome }
-      return { ...VAZIA, candidato: p.nome }   // conhecido, mas algo não fecha: o Ivan confere
+      const unidadeDoProduto = !!p.unidade && !unidadesDiferem(item.unidade, p.unidade)
+      if (semConversao && mesmaUnidadeDaNota && precoNaFaixa && unidadeDoProduto) return { produtoId: p.produto_id, origem: 'lembrado', unidade: p.unidade }
+      return { ...VAZIA, ...comoCandidato(p) }   // conhecido, mas algo não fecha: o Ivan confere
     }
   }
   if (ids.size > 1) return VAZIA   // decisões diferentes para a mesma descrição: não escolhe
@@ -60,8 +70,14 @@ export function sugerirProdutoDoItem(item: ItemLido, catalogo: readonly ProdutoC
   // 2) parecido com o nome (regra da palavra-chave)
   const s = sugerirPorPalavras(catalogo as ProdutoCatalogo[], descricao, item.unidade)
   if (!s) return VAZIA
-  if (s.forca === 'forte' && !unidadesDiferem(item.unidade, s.produto.unidade)) return { produtoId: s.produto.produto_id, origem: 'parecido', unidade: s.produto.unidade }
-  return { ...VAZIA, candidato: s.produto.nome }
+  // "parecido" é o palpite mais fraco: exige unidade lida IGUAL à do produto, preço lido > 0 e dentro de 0,8x a 1,2x do preço de referência do produto (sem referência, não preenche)
+  const p = s.produto
+  const unidadeIgual = !!item.unidade && !!p.unidade && unidadeNorm(item.unidade) === unidadeNorm(p.unidade)
+  const preco = item.valor_unitario
+  const ref = precoDeReferencia(p)
+  const precoOk = preco != null && preco > 0 && ref != null && naFaixa(preco, ref)
+  if (s.forca === 'forte' && unidadeIgual && precoOk) return { produtoId: p.produto_id, origem: 'parecido', unidade: p.unidade }
+  return { ...VAZIA, ...comoCandidato(p) }
 }
 
 /** Forma de pagamento sugerida: a da última nota lançada do fornecedor (padrão do banco), só boleto, dinheiro ou tesouraria (PIX e cartão nunca vêm marcados). */
