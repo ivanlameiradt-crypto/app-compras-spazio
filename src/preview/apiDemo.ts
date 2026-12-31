@@ -123,6 +123,21 @@ export const lancamentosSeguidosEmBoleto = async () => ({})
 export const lancarNota = vazio
 export const lembrarDescricao = vazio
 export const lerComIA = vazio
+/** Demonstração: leitura FALSA da nota por foto (nada vai à IA). Arquivo com "ruim" no nome simula foto ruim; com "limite", o teto do dia estourado. */
+export const lerNotaPorFoto = async (arquivo?: File) => {
+  const nome = arquivo?.name ?? ''
+  if (/limite/i.test(nome)) throw new Error('O limite diário de leituras por foto foi atingido; digite a nota.')
+  if (/ruim/i.test(nome)) {
+    return { ok: true as const, foto_ruim: true, usadas_hoje: 1, limite_dia: 40,
+      avisos: ['Não consegui ler a data.', 'O valor unitário do item 2 está ilegível.', 'A foto está difícil de ler. Bata outra, com a nota esticada, sem sombra e bem de perto.'],
+      leitura: { fornecedor: 'ATACADAO S.A.', cnpj: null, numero: '4521', data: null, incertos: ['data' as const], itens: [
+        { descricao: 'TOMATE ITALIANO KG', quantidade: 10, unidade: 'KG', valor_unitario: 5, valor_total: 50, incertos: [] },
+        { descricao: 'CEBOLA KG', quantidade: 2, unidade: 'KG', valor_unitario: null, valor_total: 9, incertos: ['valor_unitario' as const] }] } }
+  }
+  return { ok: true as const, foto_ruim: false, usadas_hoje: 1, limite_dia: 40, avisos: [] as string[],
+    leitura: { fornecedor: 'ATACADAO S.A.', cnpj: '75315333032655', numero: '4521', data: '2026-12-20', incertos: [] as never[], itens: [
+      { descricao: 'TOMATE ITALIANO KG', quantidade: 10, unidade: 'KG', valor_unitario: 5, valor_total: 50, incertos: [] as never[] }] } }
+}
 export const liberarLoja = vazio
 export const linhasDaSemana = async () => linhasAbertas
 export const listarSemanas = async () => []

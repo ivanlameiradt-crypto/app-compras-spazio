@@ -91,10 +91,14 @@ export function EtapaFornecedor({ fornecedor, buscaForn, conhecidos, cadastrando
   )
 }
 
-export function EtapaItens({ linhas, catalogo, catalogoFalhou, enviando, carregarCatalogo, aoCadastrarProduto, mudar, adicionar, remover }: {
+/** Ajuda por item quando a linha veio da leitura da nota por foto (OR-28): o que a nota diz, alerta de unidade e o que a IA não leu. */
+export interface DicaDoItem { texto: string; alerta: string; faltam: string[] }
+
+export function EtapaItens({ linhas, catalogo, catalogoFalhou, enviando, carregarCatalogo, aoCadastrarProduto, mudar, adicionar, remover, dicas }: {
   linhas: Linha[]; catalogo: ProdutoCatalogo[] | null; catalogoFalhou: boolean; enviando: boolean; carregarCatalogo: () => void
   aoCadastrarProduto: (novo: ProdutoCatalogo) => void
   mudar: (chave: number, parte: Partial<Linha>) => void; adicionar: () => void; remover: (chave: number) => void
+  dicas?: Record<number, DicaDoItem>
 }) {
   const produtoDe = (id: number | null) => (id === null ? null : catalogo?.find((p) => p.produto_id === id) ?? null)
   return (
@@ -154,6 +158,14 @@ export function EtapaItens({ linhas, catalogo, catalogoFalhou, enviando, carrega
                 <label>Preço{un ? ` por ${un} (R$)` : ' (R$)'}
                   <input type="text" inputMode="decimal" placeholder="0,00" value={l.preco} autoComplete="off" onChange={(e) => mudar(l.chave, { preco: e.target.value })} data-testid="preco-avulsa" />
                 </label>
+              </div>
+            )}
+            {dicas?.[l.chave] && (
+              <div data-testid="dica-item">
+                {dicas[l.chave].texto && <p className="sub" data-testid="dica-nota">{dicas[l.chave].texto}</p>}
+                {l.produtoId === null && <p className="amarelo" data-testid="dica-escolher">Escolha o produto da lista do app para este item.</p>}
+                {dicas[l.chave].alerta && l.produtoId !== null && <p className="amarelo" data-testid="dica-unidade">{dicas[l.chave].alerta}</p>}
+                {dicas[l.chave].faltam.length > 0 && <p className="amarelo" data-testid="dica-incerto">Não consegui ler {dicas[l.chave].faltam.join(' nem ')}: digite.</p>}
               </div>
             )}
             {l.produtoId !== null && (

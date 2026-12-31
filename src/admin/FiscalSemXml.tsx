@@ -2,17 +2,19 @@
 // da I. J. Lameira Silva, com estoque e financeiro. Botão SEPARADO do "Fiscal" (nota da SEFAZ) e do "Cupom", com as mesmas funções: (1) como foi pago (boleto, PIX, dinheiro,
 // tesouraria ou sem financeiro), (2) fornecedor (busca/CNPJ e cadastro, como na compra avulsa), (3) itens com produto da lista do app (quantidade NA UNIDADE DO BANCO), (4) financeiro:
 // no boleto, quantos boletos e o leitor de código de barras de cada um. O envio usa a MESMA função da compra avulsa (enviar-compra-avulsa), que já aceita boleto com parcelas.
-// A leitura automática da foto (IA) ainda não existe: o campo só recebe o arquivo e o Ivan digita.
-import { useCallback, useEffect, useMemo, useState } from 'react'
+// OR-28 (30/12/2026): "Bater a foto" LÊ a foto/PDF por IA (Edge Function ler-nota-foto) e PREENCHE fornecedor, número, data e itens. Nada é lançado sozinho: o Ivan confere na tela e o envio é o de sempre.
+// O que a IA não leu fica VAZIO e em amarelo, com o aviso campo a campo; foto ruim pede outra foto; limite diário estourado ou IA parada = mensagem simples e cai no modo digitar.
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as api from '../lib/api'
 import { formatarReais } from '../lib/regras'
 import type { FormaCupom, PagamentoCupom, ProdutoCatalogo } from '../lib/tipos'
 import TituloDaTela from '../components/TituloDaTela'
 import { useNaoEnviado } from '../lib/naoEnviado'
 import { nomeDoConhecido, type FornecedorConhecido } from './fornecedorBusca'
+import { dicaDoItem, preencherDaLeitura, type CampoNotaLido, type ItemPreenchido, type RespostaLeituraNota } from './notaFotoRegras'
 import { lerPreco, lerQuantidade, problemaDaCompra, totalGeral } from './compraAvulsaRegras'
 import { REPETIDA_PREFIXO, ehErroRepetida } from './cupomRegras'
-import { EscolhaContaPix, EtapaFornecedor, EtapaItens, linhaVazia, montarPagamento, novoId, type Linha } from './EtapasCompra'
+import { EscolhaContaPix, EtapaFornecedor, EtapaItens, linhaVazia, montarPagamento, novoId, type DicaDoItem, type Linha } from './EtapasCompra'
 import LerBoletoPorFoto from './LerBoletoPorFoto'
 import type { BoletoLido } from './boletoRegras'
 import { formatarValorBr, parseValorBr, validarParcelasDigitadas, type LinhaParcela, type ResultadoParcelas } from './notaSefazRegras'
@@ -101,6 +103,12 @@ function EditorBoletos({ total, linhas, resultado, desabilitado, aoMudar }: {
 export default function FiscalSemXml() {
   const [modo, setModo] = useState<Modo>('foto')
   const [foto, setFoto] = useState<string | null>(null)
+  const arquivoRef = useRef<HTMLInputElement>(null)
+  const [lendo, setLendo] = useState(false)
+  const [leitura, setLeitura] = useState<{ avisos: string[]; fotoRuim: boolean; peloNome: boolean } | null>(null)
+  const [erroLeitura, setErroLeitura] = useState('')
+  const [incertos, setIncertos] = useState<Set<CampoNotaLido>>(new Set())
+  const [lidos, setLidos] = useState<Record<number, ItemPreenchido>>({})
   const [forma, setForma] = useState<FormaFiscal | null>(null)
   const [contaPix, setContaPix] = useState<string | null>(null)
   const [parcelas, setParcelas] = useState<LinhaParcela[]>([linhaParcelaVazia()])
@@ -152,6 +160,38 @@ export default function FiscalSemXml() {
   const falta = forma === null ? 'Escolha como foi pago.' : forma === 'pix' && !contaPix ? 'Escolha o banco e a empresa do PIX.'
     : forma === 'boleto' && !boletoOk ? (total > 0 ? `Boletos: ${boletos.motivo || 'confira as parcelas'}.` : 'Boletos: preencha os itens primeiro (a soma tem de bater com o total).') : ''
 
+  // ---- leitura da foto (OR-28): lê por IA e pré-preenche; o Ivan confere
+  const aplicarLeitura = (r: RespostaLeituraNota) => {
+    const p = preencherDaLeitura(r.leitura, conhecidos ?? [])
+    setFornecedor(p.fornecedor); setBuscaForn(p.buscaFornecedor); setCadastrando(false)
+    setNumero(p.numero); setData(p.data); setIncertos(p.incertos)
+    const novas: Linha[] = p.itens.map((it, i) => ({ chave: i + 1, produtoId: null, busca: it.busca, quantidade: it.quantidade, preco: it.preco, unidade: null }))
+    setLinhas(novas.length > 0 ? novas : [linhaVazia(1)]); setProxima(Math.max(novas.length, 1) + 1)
+    setLidos(Object.fromEntries(p.itens.map((it, i) => [i + 1, it])))
+    setLeitura({ avisos: r.avisos, fotoRuim: r.foto_ruim, peloNome: p.fornecedorPeloNome })
+    setConfirmando(false); setResultado(null); setRepetida(null)
+  }
+  async function lerFoto(arquivo: File) {
+    setFoto(arquivo.name); setLendo(true); setErroLeitura(''); setLeitura(null)
+    try {
+      aplicarLeitura(await api.lerNotaPorFoto(arquivo))
+    } catch (e) {
+      setErroLeitura(`${mensagem(e)} Você pode digitar a nota.`); setModo('digitar')   // limite do dia, IA parada, PDF grande: cai no modo digitar
+    } finally {
+      setLendo(false)
+    }
+  }
+  const tirarIncerto = (c: CampoNotaLido) => setIncertos((s) => { if (!s.has(c)) return s; const n = new Set(s); n.delete(c); return n })
+  const dicas: Record<number, DicaDoItem> = {}
+  for (const l of linhas) {
+    const lido = lidos[l.chave]
+    if (!lido) continue
+    const d = dicaDoItem(lido.lido, produtoDe(l.produtoId)?.unidade ?? null)
+    const faltam = lido.incertos.filter((c) => (c === 'quantidade' ? l.quantidade.trim() === '' : c === 'valor_unitario' ? l.preco.trim() === '' : c === 'descricao' ? l.busca.trim() === '' && l.produtoId === null : false))
+      .map((c) => (c === 'quantidade' ? 'a quantidade' : c === 'valor_unitario' ? 'o valor unitário' : 'o nome'))
+    dicas[l.chave] = { texto: d.texto, alerta: d.alerta, faltam }
+  }
+
   const mudar = (chave: number, parte: Partial<Linha>) => { setConfirmando(false); setResultado(null); setLinhas((ls) => ls.map((l) => (l.chave === chave ? { ...l, ...parte } : l))) }
   const adicionar = () => { setConfirmando(false); setLinhas((ls) => [...ls, linhaVazia(proxima)]); setProxima((n) => n + 1) }
   const remover = (chave: number) => { setConfirmando(false); setLinhas((ls) => (ls.length > 1 ? ls.filter((l) => l.chave !== chave) : [linhaVazia(chave)])) }
@@ -174,6 +214,7 @@ export default function FiscalSemXml() {
       // pronta para a próxima nota: tudo limpo, identificador novo
       setLinhas([linhaVazia(1)]); setProxima(2); setFornecedor(null); setBuscaForn(''); setConfirmando(false); setEnvioId(novoId()); setRepetida(null)
       setForma(null); setContaPix(null); setParcelas([linhaParcelaVazia()]); setNumero(''); setData(''); setFoto(null)
+      setLeitura(null); setErroLeitura(''); setIncertos(new Set()); setLidos({})
     } catch (e) {
       if (ehErroRepetida(e)) { setRepetida(e.message.slice(REPETIDA_PREFIXO.length).trim()); setConfirmando(false) }
       else setErro(mensagem(e))
@@ -193,13 +234,27 @@ export default function FiscalSemXml() {
         <button type="button" role="tab" className={`chip${modo === 'digitar' ? ' ativo' : ''}`} aria-selected={modo === 'digitar'} onClick={() => setModo('digitar')} data-testid="modo-digitar">Digitar</button>
       </div>
 
+      {erroLeitura && <p className="amarelo" role="alert" data-testid="leitura-erro">{erroLeitura}</p>}
       {modo === 'foto' && (
         <div className="etapa" data-testid="painel-foto">
           <div className="grupo">1 · Foto ou PDF da nota</div>
           <label>Tirar a foto, escolher da galeria ou enviar um PDF
-            <input type="file" accept="image/*,application/pdf" capture="environment" data-testid="sem-xml-arquivo" onChange={(e) => setFoto(e.target.files?.[0]?.name ?? null)} />
+            <input ref={arquivoRef} type="file" accept="image/*,application/pdf" capture="environment" data-testid="sem-xml-arquivo" disabled={lendo}
+              onChange={(e) => { const a = e.target.files?.[0]; e.target.value = ''; if (a) void lerFoto(a) }} />
           </label>
-          {foto && <p className="amarelo" data-testid="sem-xml-foto-recebida">Arquivo escolhido: {foto}. A leitura automática da foto chega em breve; preencha digitando.</p>}
+          {lendo && <p className="sub" role="status" data-testid="sem-xml-lendo">Lendo a nota…</p>}
+          {!lendo && foto && leitura && !leitura.fotoRuim && <p className="ok" role="status" data-testid="sem-xml-foto-recebida">Nota lida ({foto}). Confira tudo abaixo antes de lançar: nada foi lançado.</p>}
+          {!lendo && leitura && leitura.fotoRuim && (
+            <div className="amarelo" role="alert" data-testid="sem-xml-foto-ruim">
+              <p><b>A foto não ficou boa.</b> Bata outra foto para ler melhor, ou confira e digite o que faltou.</p>
+              <button type="button" className="botao secundario" onClick={() => arquivoRef.current?.click()} data-testid="sem-xml-bater-outra">Bater outra foto</button>
+            </div>
+          )}
+          {!lendo && leitura && leitura.avisos.length > 0 && (
+            <ul className="avisos-leitura" data-testid="sem-xml-avisos">
+              {leitura.avisos.map((a, i) => <li key={i} className="amarelo">{a}</li>)}
+            </ul>
+          )}
         </div>
       )}
 
@@ -221,17 +276,19 @@ export default function FiscalSemXml() {
         <div className="grupo">{n(2)} · Fornecedor e nota</div>
         <EtapaFornecedor fornecedor={fornecedor} buscaForn={buscaForn} conhecidos={conhecidos} cadastrando={cadastrando} envioId={envioId} enviando={enviando}
           aoBuscar={setBuscaForn} aoEscolher={(f) => { setFornecedor(f); setBuscaForn(''); setCadastrando(false); setConfirmando(false) }}
-          aoTrocar={() => { setFornecedor(null); setBuscaForn(''); setConfirmando(false) }} aoCadastrar={() => setCadastrando(true)} aoVoltarDoCadastro={() => setCadastrando(false)} />
+          aoTrocar={() => { setFornecedor(null); setBuscaForn(''); setConfirmando(false); setLeitura((l) => (l ? { ...l, peloNome: false } : l)) }} aoCadastrar={() => setCadastrando(true)} aoVoltarDoCadastro={() => setCadastrando(false)} />
+        {fornecedor && leitura?.peloNome && <p className="amarelo" data-testid="sem-xml-conferir-fornecedor">Escolhi este fornecedor pelo nome que está na nota. Confira se é ele mesmo.</p>}
+        {fornecedor === null && incertos.has('fornecedor') && <p className="amarelo" data-testid="sem-xml-fornecedor-incerto">Não consegui ler o fornecedor: escolha abaixo.</p>}
         <div className="dois-campos">
-          <label>Número da nota<input type="text" inputMode="numeric" value={numero} autoComplete="off" onChange={(e) => { setNumero(e.target.value); setConfirmando(false) }} data-testid="sem-xml-numero" /></label>
-          <label>Data da nota<input type="date" value={data} onChange={(e) => { setData(e.target.value); setConfirmando(false) }} data-testid="sem-xml-data" /></label>
+          <label className={incertos.has('numero') ? 'campo-incerto' : undefined} data-incerto={incertos.has('numero') ? 'sim' : undefined}>Número da nota<input type="text" inputMode="numeric" value={numero} autoComplete="off" onChange={(e) => { setNumero(e.target.value); tirarIncerto('numero'); setConfirmando(false) }} data-testid="sem-xml-numero" /></label>
+          <label className={incertos.has('data') ? 'campo-incerto' : undefined} data-incerto={incertos.has('data') ? 'sim' : undefined}>Data da nota<input type="date" value={data} onChange={(e) => { setData(e.target.value); tirarIncerto('data'); setConfirmando(false) }} data-testid="sem-xml-data" /></label>
         </div>
         <p className="ok" data-testid="sem-xml-destino"><b>Lança em: I. J. LAMEIRA SILVA</b> (SisChef: estoque e financeiro desta empresa), mesmo que o emissor seja outra.</p>
       </div>
 
       <div className="etapa">
         <div className="grupo">{n(3)} · Itens</div>
-        <EtapaItens linhas={linhas} catalogo={catalogo} catalogoFalhou={catalogoFalhou} enviando={enviando} carregarCatalogo={carregarCatalogo}
+        <EtapaItens linhas={linhas} catalogo={catalogo} catalogoFalhou={catalogoFalhou} enviando={enviando} carregarCatalogo={carregarCatalogo} dicas={dicas}
           aoCadastrarProduto={(novo) => setCatalogo((c) => [...(c ?? []).filter((x) => x.produto_id !== novo.produto_id), novo])} mudar={mudar} adicionar={adicionar} remover={remover} />
       </div>
 

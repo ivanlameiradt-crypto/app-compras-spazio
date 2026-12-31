@@ -8,7 +8,8 @@ import { supabase } from './supabase'
 import { EVENTO_SAIU, esquecerUsuario } from '../auth/usuarioGuardado'
 import { ErroRede, ehErroTemporario, enfileirar, processar, type Op } from './fila'
 import { emailDoLogin } from './login'
-import { mensagemDeErroDaFoto } from './foto'
+import { mensagemDeErroDaFoto, reduzirFoto } from './foto'
+import type { RespostaLeituraNota } from '../admin/notaFotoRegras'
 import { ehUnidadeDaLista } from './unidadesDaLista'
 import type { ProdutoHistorico } from './sugestaoCompra'
 import type {
@@ -1465,6 +1466,27 @@ export async function enviarCompraAvulsa(envio: EnvioCompraAvulsa): Promise<Resu
   const { data, error } = await supabase.functions.invoke('enviar-compra-avulsa', { body: envio })
   if (error) throw await erroDaFuncao(error)
   return data as ResumoEnvioCupom
+}
+
+/** Tamanho máximo do PDF enviado para leitura (a função aceita até ~4,5 MB; foto é reduzida antes). */
+const PDF_MAXIMO_BYTES = 4_000_000
+async function paraBase64(blob: Blob): Promise<string> {
+  const bytes = new Uint8Array(await blob.arrayBuffer())
+  let bin = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return btoa(bin)
+}
+/**
+ * "Fiscal sem XML" (OR-28): manda a foto ou o PDF da nota para a Edge Function ler-nota-foto, que lê por IA e devolve o que conseguiu ler (nada é lançado). Só o administrador usa.
+ * Erro = Error com o texto simples do servidor (limite do dia, IA parada…): a tela mostra e cai no modo digitar.
+ */
+export async function lerNotaPorFoto(arquivo: File): Promise<RespostaLeituraNota> {
+  const pdf = arquivo.type === 'application/pdf'
+  if (pdf && arquivo.size > PDF_MAXIMO_BYTES) throw new Error('O PDF é grande demais. Bata uma foto da nota ou escolha um PDF menor.')
+  const blob = pdf ? arquivo : await reduzirFoto(arquivo, 1800, 0.8)
+  const { data, error } = await supabase.functions.invoke('ler-nota-foto', { body: { arquivo_base64: await paraBase64(blob), tipo: pdf ? 'application/pdf' : (blob.type || arquivo.type) } })
+  if (error) throw new Error(await mensagemDaFuncao(error))
+  return data as RespostaLeituraNota
 }
 
 // ---------- Lista da semana (tela nova): histórico de compras do SisChef e contagem na loja
