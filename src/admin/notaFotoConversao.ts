@@ -31,6 +31,22 @@ export function situacaoDaEntrada(lido: ItemLido | undefined, produto: ProdutoCa
   return vale ? 'confirmada' : 'pendente'
 }
 
+/** Menor fator (e menor quantidade que entra) aceito: abaixo disso a quantidade arredonda a zero. */
+export const FATOR_MINIMO = 0.001
+/** Por que este fator não vale (frase para o Ivan), ou null. */
+export function problemaDoFator(lido: ItemLido, fator: number): string | null {
+  if (fator < FATOR_MINIMO) return 'O menor valor aceito é 0,001.'
+  return aplicarFator(lido, fator) === null && lido.quantidade != null ? 'Esse valor deixa a quantidade em zero.' : null
+}
+/** O "1" entre unidades diferentes: só pede para conferir (nada é gravado para as próximas notas). */
+export function avisoDoFatorUm(fator: number | null, unidadeNota: string | null | undefined, unidadeEstoque: string | null | undefined): string | null {
+  if (fator !== 1) return null
+  const a = (unidadeNota ?? '').trim().toUpperCase() || 'unidade da nota', b = (unidadeEstoque ?? '').trim().toUpperCase() || 'unidade do estoque'
+  return `Confira: 1 ${a} = 1 ${b}. É isso mesmo?`
+}
+const POR_EXTENSO: Record<string, string> = { CX: 'caixa', UN: 'unidade', UND: 'unidade', PCT: 'pacote', FD: 'fardo', SC: 'saco', LT: 'lata', GF: 'garrafa', PC: 'peça' }
+export const nomeDaUnidade = (u: string | null | undefined): string => POR_EXTENSO[(u ?? '').trim().toUpperCase()] ?? (u ?? '').trim()
+
 /** Quantidade, preço e total que entram no estoque com o fator confirmado. O preço sai do unitário lido (ou do total da linha ÷ quantidade) dividido pelo fator; o total do item não muda. */
 export function aplicarFator(lido: ItemLido, fator: number): { quantidade: string; preco: string; entra: number } | null {
   const q = lido.quantidade
@@ -38,7 +54,7 @@ export function aplicarFator(lido: ItemLido, fator: number): { quantidade: strin
   const unitario = lido.valor_unitario != null && lido.valor_unitario > 0 ? lido.valor_unitario : lido.valor_total != null && lido.valor_total > 0 ? lido.valor_total / q : null
   if (unitario == null) return null
   const entra = Math.round(q * fator * 1000) / 1000
-  if (!(entra > 0)) return null
+  if (!(entra >= FATOR_MINIMO) || fator < FATOR_MINIMO) return null
   return { quantidade: numeroParaCampo(entra, 0, 3), preco: numeroParaCampo(unitario / fator, 2, 4), entra }
 }
 

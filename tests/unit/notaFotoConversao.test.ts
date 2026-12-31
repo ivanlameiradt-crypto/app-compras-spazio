@@ -1,4 +1,4 @@
-import { aplicarFator, fraseDaNota, modoDaEntrada, situacaoDaEntrada, somaDaNotaLida, sugestaoDeFator } from '../../src/admin/notaFotoConversao'
+import { aplicarFator, avisoDoFatorUm, nomeDaUnidade, problemaDoFator, fraseDaNota, modoDaEntrada, situacaoDaEntrada, somaDaNotaLida, sugestaoDeFator } from '../../src/admin/notaFotoConversao'
 import type { ItemLido } from '../../src/admin/notaFotoRegras'
 import type { ProdutoCatalogo } from '../../src/lib/tipos'
 
@@ -64,5 +64,24 @@ describe('fraseDaNota e somaDaNotaLida', () => {
     expect(somaDaNotaLida([item(), item({ valor_total: 50.5 })])).toBe(450.5)
     expect(somaDaNotaLida([item(), item({ valor_total: null })])).toBeNull()
     expect(somaDaNotaLida([])).toBeNull()
+  })
+})
+
+describe('fator pequeno demais e aviso do 1', () => {
+  it('fator abaixo de 0,001 ou quantidade que arredonda a zero: recusa com frase clara', () => {
+    expect(problemaDoFator(item(), 0.0005)).toMatch(/menor valor/i)
+    expect(problemaDoFator(item({ quantidade: 0.4 }), 0.001)).toBe('Esse valor deixa a quantidade em zero.')
+    expect(problemaDoFator(item(), 2.5)).toBeNull()
+    expect(aplicarFator(item({ quantidade: 0.4 }), 0.001)).toBeNull()
+  })
+  it('aviso do 1 não diz que grava nada', () => {
+    const a = avisoDoFatorUm(1, 'CX', 'kg') as string
+    expect(a).toContain('1 CX = 1 KG')
+    expect(a).not.toMatch(/grava|próximas|SisChef/i)
+    expect(avisoDoFatorUm(2, 'CX', 'kg')).toBeNull()
+  })
+  it('nome da unidade por extenso', () => {
+    expect(nomeDaUnidade('CX')).toBe('caixa')
+    expect(nomeDaUnidade('XYZ')).toBe('XYZ')
   })
 })
