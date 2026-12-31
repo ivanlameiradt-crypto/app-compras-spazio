@@ -76,7 +76,8 @@ const ATE_D1 = [...BASE, E1, D1]
 const ATE_C1 = [...BASE, E1, D1, C1]
 const ANTES_DE_B = [...BASE, E1, D1, C1, D2]
 const ANTES_DE_C2 = [...BASE, E1, D1, C1, D2, B]
-const ORDEM_ESPERADA = [...BASE, E1, D1, C1, D2, B, C2, F3A, F3B, F3C, F3D, F3E, F3F, F3G, F3H, F3I, F3J, F3K, F3L, F3M, F3N, F3O, F3P, F3Q, F3R, F3S, F3T, F3U, F3V, F3W, F3X, F3Y, F3Z, F3ZA, F3ZB, F3ZC, F3ZD]
+const F3ZE = '20261231000005_leitura_nota_foto_limite.sql' // OR-28 (30/12/2026): teto diário de leituras da nota por foto (tabela nota_foto_leitura + nota_foto_reservar; admin)
+const ORDEM_ESPERADA = [...BASE, E1, D1, C1, D2, B, C2, F3A, F3B, F3C, F3D, F3E, F3F, F3G, F3H, F3I, F3J, F3K, F3L, F3M, F3N, F3O, F3P, F3Q, F3R, F3S, F3T, F3U, F3V, F3W, F3X, F3Y, F3Z, F3ZA, F3ZB, F3ZC, F3ZD, F3ZE]
 
 // Retrato do esquema da base (1A + 1B). Cresce a cada bloco que cria tabela ou view.
 const TABELAS_ESPERADAS = [
@@ -116,6 +117,7 @@ const TABELAS_ESPERADAS = [
   'itens_semana',
   'lista_regras', // C2
   'nfe_aprendizado', // memória de embalagem das notas fiscais (fornecedor + código na nota + unidade → produto e fator)
+  'nota_foto_leitura', // OR-28: uma linha por leitura da nota por foto (teto diário da IA; só admin lê)
   'produto_cadastro', // pedidos de cadastro de produto novo no SisChef feitos pelo app
   'produto_planilha', // a unidade do SisChef de cada produto, da planilha do Ivan
   'semanas',

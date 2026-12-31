@@ -50,10 +50,194 @@ describe('Fiscal sem XML: tela e destino', () => {
     expect(screen.queryByTestId('painel-foto')).toBeNull()
   })
 
-  it('a foto só é recebida: diz que a leitura automática chega em breve', async () => {
+  it('sem foto escolhida não mostra leitura nem aviso', () => {
     render(<FiscalSemXml />)
-    await userEvent.upload(screen.getByTestId('sem-xml-arquivo'), new File(['x'], 'nota.jpg', { type: 'image/jpeg' }))
-    expect(screen.getByTestId('sem-xml-foto-recebida')).toHaveTextContent('chega em breve; preencha digitando')
+    expect(screen.queryByTestId('sem-xml-lendo')).toBeNull()
+    expect(screen.queryByTestId('sem-xml-avisos')).toBeNull()
+  })
+})
+
+const LEITURA_BOA = {
+  ok: true as const, foto_ruim: false, usadas_hoje: 1, limite_dia: 40, avisos: [] as string[],
+  leitura: { fornecedor: 'ATACADAO S.A.', cnpj: '75315333032655', numero: '4521', data: '2026-11-20', incertos: [] as never[],
+    itens: [{ descricao: 'TOMATE ITALIANO KG', quantidade: 10, unidade: 'KG', valor_unitario: 5, valor_total: 50, incertos: [] as never[] }] },
+}
+const foto = (nome = 'nota.jpg') => new File(['x'], nome, { type: 'image/jpeg' })
+
+describe('Fiscal sem XML: leitura da foto por IA (OR-28)', () => {
+  it('mostra "Lendo a nota…" e depois preenche fornecedor, número, data e item, sem lançar nada', async () => {
+    let soltar: (v: typeof LEITURA_BOA) => void = () => undefined
+    m.lerNotaPorFoto.mockReturnValue(new Promise((r) => { soltar = r }))
+    render(<FiscalSemXml />)
+    await userEvent.upload(screen.getByTestId('sem-xml-arquivo'), foto())
+    expect(await screen.findByTestId('sem-xml-lendo')).toHaveTextContent('Lendo a nota…')
+    soltar(LEITURA_BOA)
+    expect(await screen.findByTestId('sem-xml-foto-recebida')).toHaveTextContent('Confira tudo abaixo')
+    expect(screen.getByTestId('fornecedor-escolhido')).toHaveTextContent('ATACADÃO')
+    expect(screen.getByTestId('sem-xml-numero')).toHaveValue('4521')
+    expect(screen.getByTestId('sem-xml-data')).toHaveValue('2026-11-20')
+    expect(screen.getByTestId('busca-produto')).toHaveValue('TOMATE ITALIANO KG')
+    expect(screen.getByTestId('dica-nota')).toHaveTextContent('Na nota: “TOMATE ITALIANO KG” · 10 KG · R$ 5,00 cada · total R$ 50,00')
+    expect(screen.getByTestId('dica-escolher')).toBeInTheDocument()
+    expect(screen.getByTestId('sem-xml-lancar')).toBeDisabled()
+    expect(m.enviarCompraAvulsa).not.toHaveBeenCalled()
+  })
+
+  it('escolhido o produto, a quantidade e o preço lidos já estão nos campos, e o envio continua o de sempre', async () => {
+    m.lerNotaPorFoto.mockResolvedValue(LEITURA_BOA)
+    render(<FiscalSemXml />)
+    await userEvent.upload(screen.getByTestId('sem-xml-arquivo'), foto())
+    await screen.findByTestId('sem-xml-foto-recebida')
+    await userEvent.click(await within(await screen.findByTestId('achados')).findByRole('button'))
+    expect(screen.getByTestId('quantidade-avulsa')).toHaveValue('10')
+    expect(screen.getByTestId('preco-avulsa')).toHaveValue('5,00')
+    await forma('Dinheiro')
+    await waitFor(() => expect(screen.getByTestId('sem-xml-lancar')).toBeEnabled())
+    await userEvent.click(screen.getByTestId('sem-xml-lancar'))
+    await userEvent.click(screen.getByTestId('confirmar-lancamento'))
+    await waitFor(() => expect(m.enviarCompraAvulsa).toHaveBeenCalledTimes(1))
+    expect(m.enviarCompraAvulsa.mock.calls[0][0].itens).toEqual([expect.objectContaining({ produto_id: 1001, quantidade: 10, preco: 5 })])
+  })
+
+  it('foto ruim: avisa campo a campo, deixa o campo vazio em amarelo e oferece bater outra foto', async () => {
+    m.lerNotaPorFoto.mockResolvedValue({
+      ...LEITURA_BOA, foto_ruim: true,
+      avisos: ['Não consegui ler a data.', 'O valor unitário do item 1 está ilegível.', 'A foto está difícil de ler. Bata outra.'],
+      leitura: { ...LEITURA_BOA.leitura, data: null, incertos: ['data' as const], itens: [{ ...LEITURA_BOA.leitura.itens[0], valor_unitario: null, incertos: ['valor_unitario' as const] }] },
+    })
+    render(<FiscalSemXml />)
+    await userEvent.upload(screen.getByTestId('sem-xml-arquivo'), foto('ruim.jpg'))
+    expect(await screen.findByTestId('sem-xml-foto-ruim')).toHaveTextContent('Bata outra foto')
+    expect(screen.getByTestId('sem-xml-avisos')).toHaveTextContent('Não consegui ler a data.')
+    expect(screen.getByTestId('sem-xml-avisos')).toHaveTextContent('O valor unitário do item 1 está ilegível.')
+    expect(screen.getByTestId('sem-xml-data')).toHaveValue('')
+    expect(screen.getByTestId('sem-xml-data').closest('label')).toHaveClass('campo-incerto')
+    expect(screen.getByTestId('sem-xml-numero').closest('label')).not.toHaveClass('campo-incerto')
+    expect(screen.getByTestId('dica-incerto')).toHaveTextContent('Não consegui ler o valor unitário')
+    expect(screen.getByTestId('sem-xml-bater-outra')).toBeInTheDocument()
+    expect(screen.getByTestId('sem-xml-lancar')).toBeDisabled()
+    // digitar a data tira a marca amarela
+    fireEvent.change(screen.getByTestId('sem-xml-data'), { target: { value: '2026-11-20' } })
+    expect(screen.getByTestId('sem-xml-data').closest('label')).not.toHaveClass('campo-incerto')
+  })
+
+  it('fornecedor que o app não conhece: não escolhe sozinho, deixa o nome lido na busca', async () => {
+    m.lerNotaPorFoto.mockResolvedValue({ ...LEITURA_BOA, leitura: { ...LEITURA_BOA.leitura, fornecedor: 'PADARIA DO ZE', cnpj: null } })
+    render(<FiscalSemXml />)
+    await userEvent.upload(screen.getByTestId('sem-xml-arquivo'), foto())
+    await screen.findByTestId('sem-xml-foto-recebida')
+    expect(screen.queryByTestId('fornecedor-escolhido')).toBeNull()
+    expect(screen.getByTestId('busca-fornecedor')).toHaveValue('PADARIA DO ZE')
+  })
+
+  it('fornecedor achado só pelo nome: pede para conferir', async () => {
+    m.lerNotaPorFoto.mockResolvedValue({ ...LEITURA_BOA, leitura: { ...LEITURA_BOA.leitura, fornecedor: 'Atacadao', cnpj: null } })
+    render(<FiscalSemXml />)
+    await userEvent.upload(screen.getByTestId('sem-xml-arquivo'), foto())
+    expect(await screen.findByTestId('sem-xml-conferir-fornecedor')).toHaveTextContent('Confira')
+  })
+
+  it('unidade da nota diferente da do produto: alerta para conferir quantidade e preço', async () => {
+    m.lerNotaPorFoto.mockResolvedValue({ ...LEITURA_BOA, leitura: { ...LEITURA_BOA.leitura, itens: [{ ...LEITURA_BOA.leitura.itens[0], unidade: 'CX' }] } })
+    render(<FiscalSemXml />)
+    await userEvent.upload(screen.getByTestId('sem-xml-arquivo'), foto())
+    await userEvent.click(await within(await screen.findByTestId('achados')).findByRole('button'))
+    expect(screen.getByTestId('dica-unidade')).toHaveTextContent('A nota diz CX e o produto entra em kg')
+  })
+
+  it('limite diário estourado: mostra a mensagem simples e cai no modo digitar', async () => {
+    m.lerNotaPorFoto.mockRejectedValue(new Error('O limite diário de leituras por foto foi atingido; digite a nota.'))
+    render(<FiscalSemXml />)
+    await userEvent.upload(screen.getByTestId('sem-xml-arquivo'), foto())
+    expect(await screen.findByTestId('leitura-erro')).toHaveTextContent('limite diário de leituras por foto foi atingido; digite a nota.')
+    expect(screen.queryByTestId('painel-foto')).toBeNull()
+    expect(screen.getByTestId('sem-xml-numero')).toHaveValue('')
+    await fornecedorENota()   // dá para digitar normalmente
+    expect(screen.getByTestId('sem-xml-numero')).toHaveValue('4521')
+  })
+
+  it('limite estourado: a mensagem tem "digite a nota" uma vez só', async () => {
+    m.lerNotaPorFoto.mockRejectedValue(new Error('O limite diário de leituras por foto foi atingido; digite a nota.'))
+    render(<FiscalSemXml />)
+    await userEvent.upload(screen.getByTestId('sem-xml-arquivo'), foto())
+    const texto = (await screen.findByTestId('leitura-erro')).textContent ?? ''
+    expect(texto.match(/digit/gi)).toHaveLength(1)
+  })
+
+  it('leitura nova que falha tira o que a anterior preencheu, mas não o que o usuário mexeu; voltar a "Bater a foto" limpa o erro', async () => {
+    m.lerNotaPorFoto.mockResolvedValueOnce(LEITURA_BOA).mockRejectedValueOnce(new Error('A leitura por foto está ocupada agora; tente de novo daqui a pouco ou digite.'))
+    render(<FiscalSemXml />)
+    await userEvent.upload(screen.getByTestId('sem-xml-arquivo'), foto())
+    await screen.findByTestId('sem-xml-foto-recebida')
+    await userEvent.type(screen.getByTestId('sem-xml-numero'), '9')   // o usuário mexeu no número: 45219 fica
+    await userEvent.upload(screen.getByTestId('sem-xml-arquivo'), foto('outra.jpg'))
+    expect(await screen.findByTestId('leitura-erro')).toBeInTheDocument()
+    expect(screen.getByTestId('sem-xml-numero')).toHaveValue('45219')
+    expect(screen.getByTestId('sem-xml-data')).toHaveValue('')
+    expect(screen.queryByTestId('fornecedor-escolhido')).toBeNull()
+    expect(screen.getByTestId('busca-produto')).toHaveValue('')
+    expect(screen.queryByTestId('dica-item')).toBeNull()
+    await userEvent.click(screen.getByTestId('modo-foto'))
+    expect(screen.queryByTestId('leitura-erro')).toBeNull()
+  })
+
+  it('foto ruim nova no lugar de uma boa: não sobra a leitura anterior', async () => {
+    m.lerNotaPorFoto.mockResolvedValueOnce(LEITURA_BOA).mockResolvedValueOnce({ ...LEITURA_BOA, foto_ruim: true, avisos: ['Não consegui ler nenhum item da nota.'], leitura: { fornecedor: null, cnpj: null, numero: null, data: null, incertos: ['numero' as const, 'data' as const], itens: [] } })
+    render(<FiscalSemXml />)
+    await userEvent.upload(screen.getByTestId('sem-xml-arquivo'), foto())
+    await screen.findByTestId('sem-xml-foto-recebida')
+    await userEvent.upload(screen.getByTestId('sem-xml-arquivo'), foto('b.jpg'))
+    await screen.findByTestId('sem-xml-foto-ruim')
+    expect(screen.getByTestId('sem-xml-numero')).toHaveValue('')
+    expect(screen.getByTestId('busca-produto')).toHaveValue('')
+    expect(screen.queryByTestId('fornecedor-escolhido')).toBeNull()
+  })
+
+  it('revisor de design: botão grande em português, aba "Foto da nota", faixa "Lendo a nota…" e dica da data', async () => {
+    let soltar: (v: typeof LEITURA_BOA) => void = () => undefined
+    m.lerNotaPorFoto.mockReturnValue(new Promise((r) => { soltar = r }))
+    render(<FiscalSemXml />)
+    expect(screen.getByTestId('modo-foto')).toHaveTextContent('Foto da nota')
+    const botao = screen.getByTestId('sem-xml-botao-arquivo')
+    expect(botao).toHaveClass('botao-arquivo')
+    expect(botao).toHaveTextContent('Tirar foto ou escolher arquivo')
+    const entrada = screen.getByTestId('sem-xml-arquivo')
+    expect(entrada).toHaveAttribute('capture', 'environment')
+    expect(entrada).toHaveAttribute('accept', 'image/*,application/pdf')
+    expect(botao).toContainElement(entrada)
+    expect(screen.getByTestId('sem-xml-dica-data')).toHaveTextContent('dia/mês/ano')
+    await userEvent.upload(entrada, foto())
+    const faixa = await screen.findByTestId('sem-xml-lendo')
+    expect(faixa).toHaveClass('lendo-nota')
+    expect(faixa.querySelector('.lendo-nota-giro')).not.toBeNull()
+    soltar(LEITURA_BOA)
+    await screen.findByTestId('sem-xml-foto-recebida')
+    expect(screen.queryByTestId('sem-xml-dica-data')).toBeNull()
+  })
+
+  it('valor unitário duvidoso do item fica amarelo como a data; foto ruim tem "Bater outra foto" e "Digitar a nota" separados', async () => {
+    m.lerNotaPorFoto.mockResolvedValue({
+      ...LEITURA_BOA, foto_ruim: true, avisos: ['x'],
+      leitura: { ...LEITURA_BOA.leitura, data: null, incertos: ['data' as const], itens: [{ ...LEITURA_BOA.leitura.itens[0], valor_unitario: null, incertos: ['valor_unitario' as const] }] },
+    })
+    render(<FiscalSemXml />)
+    await userEvent.upload(screen.getByTestId('sem-xml-arquivo'), foto())
+    await screen.findByTestId('sem-xml-foto-ruim')
+    expect(screen.getByTestId('sem-xml-dica-data')).toHaveTextContent('Não consegui ler a data')
+    await userEvent.click(await within(await screen.findByTestId('achados')).findByRole('button'))
+    expect(screen.getByTestId('preco-avulsa').closest('label')).toHaveClass('campo-incerto')
+    expect(screen.getByTestId('quantidade-avulsa').closest('label')).not.toHaveClass('campo-incerto')
+    expect(screen.getByTestId('sem-xml-bater-outra')).toHaveTextContent('Bater outra foto')
+    await userEvent.click(screen.getByTestId('sem-xml-digitar-nota'))
+    expect(screen.queryByTestId('painel-foto')).toBeNull()
+  })
+
+  it('o PDF também vai para a leitura', async () => {
+    m.lerNotaPorFoto.mockResolvedValue(LEITURA_BOA)
+    render(<FiscalSemXml />)
+    await userEvent.upload(screen.getByTestId('sem-xml-arquivo'), new File(['x'], 'nota.pdf', { type: 'application/pdf' }))
+    await screen.findByTestId('sem-xml-foto-recebida')
+    expect(m.lerNotaPorFoto.mock.calls[0][0].type).toBe('application/pdf')
   })
 })
 
