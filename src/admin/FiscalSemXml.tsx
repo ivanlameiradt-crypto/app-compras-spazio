@@ -114,6 +114,7 @@ export default function FiscalSemXml() {
   const [lendo, setLendo] = useState(false)
   const [leitura, setLeitura] = useState<{ avisos: string[]; fotoRuim: boolean; peloNome: boolean; peloCnpj: boolean } | null>(null)
   const [sugestoes, setSugestoes] = useState<Record<number, SugestaoDoItem>>({})
+  const [aceitos, setAceitos] = useState<Set<number>>(new Set())
   const [conv, setConv] = useState<Record<number, ConfirmacaoEntrada>>({})
   const [formaAuto, setFormaAuto] = useState<FormaFiscal | null>(null)
   const catalogoRef = useRef<ProdutoCatalogo[] | null>(null)
@@ -163,11 +164,20 @@ export default function FiscalSemXml() {
   // OR-29: item lido da foto só entra na soma depois que o Ivan confirma o que entra no estoque (produto certo + quantidade convertida + preço)
   const situacaoDe = (l: Linha) => situacaoDaEntrada(lidos[l.chave]?.lido, produtoDe(l.produtoId), conv[l.chave], l.produtoId)
   const pendentes = linhas.filter((l) => situacaoDe(l) === 'pendente')
-  const confirmadas = linhas.filter((l) => { const s = situacaoDe(l); return (s === 'mesma' || s === 'confirmada' || s === 'nao_se_aplica') && faltaNaLinha(l) === '' })
-  const problema = useMemo(
-    () => (pendentes.length > 0 ? `Item ${linhas.indexOf(pendentes[0]) + 1}: confirme quanto entra no estoque.` : problemaDaCompra(linhas)),
-    [linhas, pendentes.length, conv, lidos, catalogo])   // eslint-disable-line react-hooks/exhaustive-deps
-  const total = totalGeral(pendentes.length > 0 ? confirmadas : linhas)
+  // item que o app escolheu sozinho e o Ivan ainda não aceitou (nem confirmou a conversão): não conta como confirmado
+  const sugeridoSemAceite = (l: Linha): boolean => {
+    const sg = sugestoes[l.chave]
+    return !!sg && sg.origem !== null && sg.produtoId !== null && sg.produtoId === l.produtoId && !aceitos.has(l.chave) && situacaoDe(l) !== 'confirmada'
+  }
+  const confirmadas = linhas.filter((l) => { const s = situacaoDe(l); return (s === 'mesma' || s === 'confirmada' || s === 'nao_se_aplica') && faltaNaLinha(l) === '' && !sugeridoSemAceite(l) })
+  const semAceite = linhas.filter(sugeridoSemAceite)
+  const tudoConfirmado = linhas.length > 0 && confirmadas.length === linhas.length
+  // quantidade e preço de item com a conversão ainda por confirmar valem em branco (ainda estão nos números da nota)
+  const efetivas = linhas.map((l) => (situacaoDe(l) === 'pendente' && lidos[l.chave] && modoDaEntrada(lidos[l.chave].lido, produtoDe(l.produtoId) as ProdutoCatalogo) === 'fator' ? { ...l, quantidade: '', preco: '' } : l))
+  const problema = pendentes.length > 0 ? `Item ${linhas.indexOf(pendentes[0]) + 1}: confirme quanto entra no estoque.`
+    : semAceite.length > 0 ? `Item ${linhas.indexOf(semAceite[0]) + 1}: confira o produto que o app escolheu e toque em “Está certo”.` : problemaDaCompra(linhas)
+  const total = totalGeral(efetivas)
+  const somaConfirmada = totalGeral(confirmadas)
   const somaLida = somaDaNotaLida(Object.values(lidos).map((x) => x.lido))
   const boletos = useMemo(() => validarParcelasDigitadas(parcelas, total > 0 ? total : null, data), [parcelas, total, data])
   const documento = numero.trim().slice(0, 30)
@@ -188,7 +198,7 @@ export default function FiscalSemXml() {
     setNumero(p.numero); setData(p.data); setIncertos(p.incertos)
     const novas: Linha[] = p.itens.map((it, i) => ({ chave: i + 1, produtoId: null, busca: it.busca, quantidade: it.quantidade, preco: it.preco, unidade: null }))
     setLinhas(novas.length > 0 ? novas : [linhaVazia(1)]); setProxima(Math.max(novas.length, 1) + 1)
-    setLidos(Object.fromEntries(p.itens.map((it, i) => [i + 1, it]))); setConv({})
+    setLidos(Object.fromEntries(p.itens.map((it, i) => [i + 1, it]))); setConv({}); setAceitos(new Set())
     setLeitura({ avisos: r.avisos, fotoRuim: r.foto_ruim, peloNome: p.fornecedorPeloNome, peloCnpj: p.fornecedor !== null && !p.fornecedorPeloNome })
     setSugestoes({})
     aplicado.current = { numero: p.numero, data: p.data, fornecedor: p.fornecedor, linhas: novas }
@@ -198,7 +208,7 @@ export default function FiscalSemXml() {
   function limparLeituraAnterior() {
     const a = aplicado.current
     leituraNo.current += 1   // uma leitura nova invalida a associação que ainda estava a caminho
-    setLeitura(null); setIncertos(new Set()); setLidos({}); setConv({}); setErroLeitura(''); setSugestoes({})
+    setLeitura(null); setIncertos(new Set()); setLidos({}); setConv({}); setAceitos(new Set()); setErroLeitura(''); setSugestoes({})
     if (formaAuto !== null) { setForma((f) => (f === formaAuto ? null : f)); setFormaAuto(null) }
     if (!a) return
     setNumero((v) => (v === a.numero ? '' : v)); setData((v) => (v === a.data ? '' : v))
@@ -249,7 +259,7 @@ export default function FiscalSemXml() {
     if (sugerida && formaRef.current === null) { setForma(sugerida); setFormaAuto(sugerida) }
   }
   const tirarIncerto = (c: CampoNotaLido) => setIncertos((s) => { if (!s.has(c)) return s; const n = new Set(s); n.delete(c); return n })
-  const itensSugeridos = linhas.filter((l) => { const sg = sugestoes[l.chave]; return !!sg && sg.origem !== null && sg.produtoId !== null && sg.produtoId === l.produtoId }).length
+  const itensSugeridos = semAceite.length
   const dicas: Record<number, DicaDoItem> = {}
   for (const l of linhas) {
     const lido = lidos[l.chave]
@@ -258,9 +268,9 @@ export default function FiscalSemXml() {
     const faltam = lido.incertos.filter((c) => (c === 'quantidade' ? l.quantidade.trim() === '' : c === 'valor_unitario' ? l.preco.trim() === '' : c === 'descricao' ? l.busca.trim() === '' && l.produtoId === null : false))
       .map((c) => (c === 'quantidade' ? 'a quantidade' : c === 'valor_unitario' ? 'o valor unitário' : 'o nome'))
     const sg = sugestoes[l.chave]
-    dicas[l.chave] = { texto: d.texto, alerta: d.alerta, faltam,
+    dicas[l.chave] = { texto: d.texto, alerta: situacaoDe(l) === 'confirmada' ? '' : d.alerta, faltam,
       // a marca "sugestão automática" só vale enquanto o produto na linha é o que o app escolheu; se o Ivan trocar, some
-      ...(sg && sg.origem && sg.produtoId !== null && sg.produtoId === l.produtoId ? { sugestao: TEXTO_ORIGEM[sg.origem] } : {}),
+      ...(sugeridoSemAceite(l) && sg?.origem ? { sugestao: TEXTO_ORIGEM[sg.origem], ...(situacaoDe(l) !== 'pendente' ? { aoAceitar: () => { setConfirmando(false); setAceitos((a) => new Set(a).add(l.chave)) } } : {}) } : {}),
       ...(sg && sg.produtoId === null && sg.candidato ? { candidato: sg.candidato, candidatoId: sg.candidatoId, candidatoUnidade: sg.candidatoUnidade } : {}) }
   }
 
@@ -269,6 +279,10 @@ export default function FiscalSemXml() {
   /** Trocar o produto de um item lido da foto volta a quantidade e o preço ao que a NOTA diz: a conversão do produto anterior não vale mais. */
   const mudarItem = (chave: number, parte: Partial<Linha>) => {
     const lido = lidos[chave]
+    if (parte.produtoId !== undefined) {   // outro produto = outra conversa: a confirmação e o aceite do produto anterior não valem
+      setConv((c) => { const n = { ...c }; delete n[chave]; return n })
+      setAceitos((a) => { const n = new Set(a); n.delete(chave); return n })
+    }
     mudar(chave, parte.produtoId !== undefined && lido ? { ...parte, quantidade: lido.quantidade, preco: lido.preco } : parte)
   }
   const extra = (l: Linha) => {
@@ -308,7 +322,7 @@ export default function FiscalSemXml() {
       // pronta para a próxima nota: tudo limpo, identificador novo
       setLinhas([linhaVazia(1)]); setProxima(2); setFornecedor(null); setBuscaForn(''); setConfirmando(false); setEnvioId(novoId()); setRepetida(null)
       setForma(null); setContaPix(null); setParcelas([linhaParcelaVazia()]); setNumero(''); setData(''); setFoto(null)
-      setLeitura(null); setErroLeitura(''); setIncertos(new Set()); setLidos({}); setConv({}); setSugestoes({}); setFormaAuto(null); leituraNo.current += 1
+      setLeitura(null); setErroLeitura(''); setIncertos(new Set()); setLidos({}); setConv({}); setAceitos(new Set()); setSugestoes({}); setFormaAuto(null); leituraNo.current += 1
     } catch (e) {
       if (ehErroRepetida(e)) { setRepetida(e.message.slice(REPETIDA_PREFIXO.length).trim()); setConfirmando(false) }
       else setErro(mensagem(e))
@@ -403,9 +417,9 @@ export default function FiscalSemXml() {
 
       <div className="etapa resumo-avulsa">
         <div className="resumo-soma">
-          <p data-testid="total-geral"><b>{pendentes.length > 0 ? `Soma dos itens confirmados: ${formatarReais(total)} (${confirmadas.length} de ${linhas.length})` : `Total da nota: ${formatarReais(total)}`}</b></p>
-          {somaLida !== null && pendentes.length === 0 && Object.keys(lidos).length > 0 && (
-            <p className={Math.abs(somaLida - total) > 0.05 ? 'amarelo' : 'sub'} data-testid="conferencia-total">A nota diz {formatarReais(somaLida)}; a soma dos itens dá {formatarReais(total)}.{Math.abs(somaLida - total) > 0.05 ? ' Confira os itens (isto não trava o lançamento).' : ' Bate.'}</p>
+          <p data-testid="total-geral"><b>{tudoConfirmado ? `Total da nota: ${formatarReais(somaConfirmada)}` : `Soma dos itens confirmados (${confirmadas.length} de ${linhas.length}): ${formatarReais(somaConfirmada)}`}</b></p>
+          {somaLida !== null && tudoConfirmado && Object.keys(lidos).length > 0 && (
+            <p className={Math.abs(somaLida - somaConfirmada) > 0.05 ? 'amarelo' : 'sub'} data-testid="conferencia-total">A nota diz {formatarReais(somaLida)}; a soma dos itens dá {formatarReais(somaConfirmada)}.{Math.abs(somaLida - somaConfirmada) > 0.05 ? ' Confira os itens (isto não trava o lançamento).' : ' Bate.'}</p>
           )}
         </div>
         {falta !== '' && <p className="amarelo" data-testid="falta-forma">{falta}</p>}

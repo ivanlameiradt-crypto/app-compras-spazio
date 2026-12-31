@@ -95,7 +95,7 @@ export function EtapaFornecedor({ fornecedor, buscaForn, conhecidos, cadastrando
 
 /** Ajuda por item quando a linha veio da leitura da nota por foto (OR-28): o que a nota diz, alerta de unidade e o que a IA não leu. */
 /** `sugestao` = de onde veio o produto que o app já escolheu sozinho (OR-29); `candidato` = o produto mais provável quando o app NÃO escolheu. */
-export interface DicaDoItem { texto: string; alerta: string; faltam: string[]; sugestao?: string; candidato?: string; candidatoId?: number; candidatoUnidade?: string | null }
+export interface DicaDoItem { texto: string; alerta: string; faltam: string[]; sugestao?: string; candidato?: string; candidatoId?: number; candidatoUnidade?: string | null; aoAceitar?: () => void }
 
 export function EtapaItens({ extra, linhas, catalogo, catalogoFalhou, enviando, carregarCatalogo, aoCadastrarProduto, mudar, adicionar, remover, dicas }: {
   linhas: Linha[]; catalogo: ProdutoCatalogo[] | null; catalogoFalhou: boolean; enviando: boolean; carregarCatalogo: () => void
@@ -180,7 +180,11 @@ export function EtapaItens({ extra, linhas, catalogo, catalogoFalhou, enviando, 
                     )}
                   </div>
                 )}
-                {l.produtoId !== null && dicas[l.chave].sugestao && <p className="sub" data-testid="dica-sugestao">{dicas[l.chave].sugestao}</p>}
+                {l.produtoId !== null && dicas[l.chave].sugestao && (
+                  <p className="sub" data-testid="dica-sugestao">{dicas[l.chave].sugestao}
+                    {dicas[l.chave].aoAceitar && <> <button type="button" className="botao secundario aceitar-sugestao" disabled={enviando} onClick={dicas[l.chave].aoAceitar} data-testid="aceitar-sugestao">Está certo</button></>}
+                  </p>
+                )}
                 {dicas[l.chave].alerta && l.produtoId !== null && <p className="amarelo" data-testid="dica-unidade">{dicas[l.chave].alerta}</p>}
                 {dicas[l.chave].faltam.length > 0 && <p className="amarelo" data-testid="dica-incerto">Não consegui ler {dicas[l.chave].faltam.join(' nem ')}: digite.</p>}
               </div>

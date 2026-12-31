@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import * as api from '../../src/lib/api'
 import FiscalSemXml from '../../src/admin/FiscalSemXml'
 import type { ProdutoCatalogo } from '../../src/lib/tipos'
+import type { ItemLido } from '../../src/admin/notaFotoRegras'
 
 vi.mock('../../src/lib/api')
 const m = vi.mocked(api)
@@ -420,6 +421,9 @@ describe('Fiscal sem XML: associação sugerida depois da leitura (OR-29)', () =
     await enviarFoto()
     await waitFor(() => expect(screen.getAllByTestId('produto-escolhido').length).toBe(2))
     await forma('Dinheiro')
+    expect(screen.getByTestId('sem-xml-lancar')).toBeDisabled()   // enquanto o Ivan não aceita o que o app escolheu sozinho
+    for (const b of screen.getAllByTestId('aceitar-sugestao')) await userEvent.click(b)
+    await waitFor(() => expect(screen.getByTestId('sem-xml-lancar')).toBeEnabled())
     await userEvent.click(screen.getByTestId('sem-xml-lancar'))
     const lista = screen.getByTestId('confirmar-itens')
     expect(within(lista).getAllByTestId('confirmar-item')).toHaveLength(2)
@@ -463,7 +467,7 @@ describe('Fiscal sem XML: associação sugerida depois da leitura (OR-29)', () =
 
 describe('Fiscal sem XML: conversão de entrada no estoque dos itens da foto (OR-29)', () => {
   const NUGGET: ProdutoCatalogo = { produto_id: 5001, nome: 'NUGGET SUPREME (KG)', unidade: 'kg', compras: [{ preco: 40, data: '2026-12-01', unidade: 'kg' }] }
-  const lidoCx = { descricao: 'NUGGET SUPREME', quantidade: 4, unidade: 'CX', valor_unitario: 100, valor_total: 400, incertos: [] as never[] }
+  const lidoCx: ItemLido = { descricao: 'NUGGET SUPREME', quantidade: 4, unidade: 'CX', valor_unitario: 100, valor_total: 400, incertos: [] }
   const LEITURA_CX = { ...LEITURA_BOA, leitura: { ...LEITURA_BOA.leitura, itens: [lidoCx] } }
   async function lerENuggetEscolhido(leitura = LEITURA_CX) {
     m.catalogoProdutos.mockResolvedValue([NUGGET])
@@ -485,7 +489,7 @@ describe('Fiscal sem XML: conversão de entrada no estoque dos itens da foto (OR
     await forma('Dinheiro')
     expect(screen.getByTestId('sem-xml-lancar')).toBeDisabled()
     expect(screen.getByTestId('problema-avulsa')).toHaveTextContent('confirme quanto entra no estoque')
-    expect(screen.getByTestId('total-geral')).toHaveTextContent('Soma dos itens confirmados: R$ 0,00 (0 de 1)')
+    expect(screen.getByTestId('total-geral')).toHaveTextContent('Soma dos itens confirmados (0 de 1): R$ 0,00')
     await userEvent.type(screen.getByTestId('entrada-fator'), '2,5')
     expect(screen.getByTestId('entrada-previa')).toHaveTextContent('4 CX × 2,5 = 10 KG')
     await userEvent.click(screen.getByTestId('entrada-confirmar'))
@@ -519,8 +523,8 @@ describe('Fiscal sem XML: conversão de entrada no estoque dos itens da foto (OR
   it('digitar "1" entre CX e kg avisa se é isso mesmo, sem bloquear', async () => {
     await lerENuggetEscolhido()
     await userEvent.type(screen.getByTestId('entrada-fator'), '1')
-    expect(screen.getByTestId('entrada-aviso-um')).toHaveTextContent('Você digitou 1')
-    expect(screen.getByTestId('entrada-aviso-um')).not.toHaveTextContent('SisChef')
+    expect(screen.getByTestId('entrada-aviso-um')).toHaveTextContent('Confira: 1 CX = 1 KG')
+    expect(screen.getByTestId('entrada-aviso-um')).not.toHaveTextContent(/grava|próximas|SisChef/)
     expect(screen.getByTestId('entrada-confirmar')).toBeEnabled()
   })
 
@@ -554,5 +558,91 @@ describe('Fiscal sem XML: conversão de entrada no estoque dos itens da foto (OR
     expect(screen.getByTestId('conferencia-total')).toHaveTextContent('A nota diz R$ 450,00; a soma dos itens dá R$ 400,00')
     await forma('Dinheiro')
     await waitFor(() => expect(screen.getByTestId('sem-xml-lancar')).toBeEnabled())
+  })
+})
+
+describe('Fiscal sem XML: rodada final de ajustes (OR-29)', () => {
+  const NUGGET: ProdutoCatalogo = { produto_id: 5001, nome: 'NUGGET SUPREME (KG)', unidade: 'kg' }
+  const TOMATE: ProdutoCatalogo = { produto_id: 5002, nome: 'TOMATE ITALIANO', unidade: 'kg' }
+  const cx = (o: Partial<ItemLido> = {}): ItemLido => ({ descricao: 'NUGGET SUPREME', quantidade: 4, unidade: 'CX', valor_unitario: 100, valor_total: 400, incertos: [], ...o })
+  const leitura = (itens: ItemLido[]) => ({ ...LEITURA_BOA, leitura: { ...LEITURA_BOA.leitura, itens } })
+  async function ler(itens: ItemLido[], catalogo: ProdutoCatalogo[] = [NUGGET, TOMATE]) {
+    m.catalogoProdutos.mockResolvedValue(catalogo)
+    m.produtoLembradoDoFornecedor.mockResolvedValue([])
+    m.formasPadraoPorFornecedor.mockResolvedValue({})
+    m.lerNotaPorFoto.mockResolvedValue(leitura(itens))
+    render(<FiscalSemXml />)
+    await userEvent.upload(screen.getByTestId('sem-xml-arquivo'), foto())
+    await screen.findByTestId('sem-xml-foto-recebida')
+  }
+  const escolher = async (linha: number, busca: string) => {
+    const li = () => within(screen.getAllByTestId('linha-avulsa')[linha])
+    const campo = li().getByTestId('busca-produto')
+    await userEvent.clear(campo); await userEvent.type(campo, busca)
+    await userEvent.click(within(await li().findByTestId('achados')).getAllByRole('button')[0])
+  }
+
+  it('GRAVE: confirmar 2,5, trocar para TOMATE e voltar ao NUGGET pergunta de novo, esconde quantidade e preço e trava o Lançar', async () => {
+    await ler([cx()])
+    await escolher(0, 'nugget')
+    await userEvent.type(screen.getByTestId('entrada-fator'), '2,5')
+    await userEvent.click(screen.getByTestId('entrada-confirmar'))
+    expect(screen.getByTestId('quantidade-avulsa')).toHaveValue('10')
+    const item = () => within(screen.getAllByTestId('linha-avulsa')[0])
+    await userEvent.click(item().getByRole('button', { name: 'Trocar' }))
+    await escolher(0, 'tomate')
+    await userEvent.click(item().getByRole('button', { name: 'Trocar' }))
+    await escolher(0, 'nugget')
+    expect(screen.getByTestId('entrada-pendente')).toBeInTheDocument()
+    expect(screen.queryByTestId('quantidade-avulsa')).toBeNull()
+    expect(screen.queryByTestId('preco-avulsa')).toBeNull()
+    await forma('Dinheiro')
+    expect(screen.getByTestId('sem-xml-lancar')).toBeDisabled()
+  })
+
+  it('fator pequeno demais não confirma, com a frase clara', async () => {
+    await ler([cx()])
+    await escolher(0, 'nugget')
+    await userEvent.type(screen.getByTestId('entrada-fator'), '0,0001')
+    expect(screen.getByTestId('entrada-invalido')).toHaveTextContent('O menor valor aceito é 0,001')
+    expect(screen.getByTestId('entrada-confirmar')).toBeDisabled()
+    await userEvent.clear(screen.getByTestId('entrada-fator'))
+    await userEvent.type(screen.getByTestId('entrada-fator'), '2,5')
+    expect(screen.getByTestId('entrada-confirmar')).toBeEnabled()
+  })
+
+  it('depois de confirmado, o aviso amarelo "A nota diz CX e entra em kg" some', async () => {
+    await ler([cx()])
+    await escolher(0, 'nugget')
+    expect(screen.getByTestId('dica-unidade')).toBeInTheDocument()
+    await userEvent.type(screen.getByTestId('entrada-fator'), '2,5')
+    await userEvent.click(screen.getByTestId('entrada-confirmar'))
+    expect(screen.queryByTestId('dica-unidade')).toBeNull()
+  })
+
+  it('"Total da nota" só com TODOS os itens confirmados; antes, "Soma dos itens confirmados (N de M)" e sem conferência', async () => {
+    await ler([cx(), cx({ descricao: 'TOMATE ITALIANO KG', quantidade: 2, unidade: 'KG', valor_unitario: 5, valor_total: 10 })], [NUGGET, { ...TOMATE, compras: [{ preco: 5, data: '2026-12-01', unidade: 'kg' }] }])
+    await waitFor(() => expect(screen.getAllByTestId('linha-avulsa')).toHaveLength(2))
+    await waitFor(() => expect(screen.getByTestId('etiqueta-conferir')).toBeInTheDocument())
+    await escolher(0, 'nugget')
+    await userEvent.type(screen.getByTestId('entrada-fator'), '2,5')
+    await userEvent.click(screen.getByTestId('entrada-confirmar'))
+    expect(screen.queryByTestId('conferencia-total')).toBeNull()
+    expect(screen.getByTestId('total-geral')).toHaveTextContent(/Soma dos itens confirmados \(1 de 2\)/)
+    expect(screen.getByTestId('total-geral')).not.toHaveTextContent('Total da nota')
+    await userEvent.click(within(screen.getAllByTestId('linha-avulsa')[1]).getByTestId('aceitar-sugestao'))
+    expect(screen.getByTestId('total-geral')).toHaveTextContent('Total da nota: R$ 410,00')
+    expect(screen.getByTestId('conferencia-total')).toHaveTextContent('A nota diz R$ 410,00; a soma dos itens dá R$ 410,00')
+  })
+
+  it('item com "Conferir" não entra na soma dos confirmados até o Ivan dizer "Está certo"', async () => {
+    await ler([cx({ descricao: 'TOMATE ITALIANO KG', quantidade: 2, unidade: 'KG', valor_unitario: 5, valor_total: 10 })], [{ ...TOMATE, compras: [{ preco: 5, data: '2026-12-01', unidade: 'kg' }] }])
+    await waitFor(() => expect(screen.getByTestId('etiqueta-conferir')).toBeInTheDocument())
+    expect(screen.getByTestId('total-geral')).toHaveTextContent('(0 de 1)')
+    expect(screen.getByTestId('faixa-sugestoes')).toBeInTheDocument()
+    await userEvent.click(screen.getByTestId('aceitar-sugestao'))
+    expect(screen.queryByTestId('etiqueta-conferir')).toBeNull()
+    expect(screen.queryByTestId('faixa-sugestoes')).toBeNull()
+    expect(screen.getByTestId('total-geral')).toHaveTextContent('Total da nota: R$ 10,00')
   })
 })

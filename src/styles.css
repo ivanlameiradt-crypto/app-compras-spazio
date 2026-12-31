@@ -1002,3 +1002,8 @@ input:not([type='checkbox']):not([type='radio']):not([type='file']), select, tex
 .etiqueta-ok { display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px; border-radius: 999px; background: var(--ok-fundo); color: var(--ok-texto); font-size: 14px; font-weight: 800; } /* OR-29: verde só para o que o Ivan JÁ confirmou */
 .entrada-confirmada { display: grid; gap: 4px; }
 .resumo-soma { display: grid; gap: 4px; }
+/* OR-29, rodada final: etiquetas legíveis no celular (16 px) e alvos de toque de 48 px nas sugestões */
+.etiqueta-conferir, .etiqueta-sugerido, .etiqueta-ok { font-size: 16px; }
+.fiscal-sem-xml .achados button { min-height: 48px; }
+.aceitar-sugestao { min-height: 48px; font-size: 16px; padding: 0 14px; margin-left: 6px; }
+.escolha-produto .botao:not(.secundario) { width: 100%; } /* o botão principal da conversão: amarelo do tema, largura total */
