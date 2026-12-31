@@ -139,7 +139,7 @@ export const lerNotaPorFoto = async (arquivo?: File) => {
     leitura: { fornecedor: 'ATACADAO S.A.', cnpj: '75315333032655', numero: '4521', data: '2026-12-20', incertos: [] as never[], itens: [
       { descricao: 'TOMATE ITALIANO KG', quantidade: 10, unidade: 'KG', valor_unitario: 5, valor_total: 50, incertos: [] as never[] },   // "parecido com o nome"
       { descricao: 'Guarana Diet Lata 350ml', quantidade: 12, unidade: 'UN', valor_unitario: 3.2, valor_total: 38.4, incertos: [] as never[] },   // "lembrado de compras anteriores"
-      { descricao: 'TOMATE CEREJA BANDEJA', quantidade: 3, unidade: 'KG', valor_unitario: 4, valor_total: 12, incertos: [] as never[] }] } }   // duvidoso: fica vazio e destacado
+      { descricao: 'ARROZ BRANCO', quantidade: 3, unidade: 'KG', valor_unitario: 25, valor_total: 75, incertos: [] as never[] }] } }   // duvidoso real: produto conhecido, mas preço fora da faixa (normal R$ 6): fica vazio com "Usar: ARROZ BRANCO"
 }
 export const liberarLoja = vazio
 export const linhasDaSemana = async () => linhasAbertas
@@ -216,10 +216,13 @@ export const cuponsRecentes = async () => [
   { id: 'k2', estado: 'REVISAR', emitente_nome: 'Padaria Sol', valor_a_pagar: 87.9, pedido_sischef: null, criado_em: dia(-1) + 'T15:00:00Z', motivo: 'fornecedor não encontrado no SisChef', teste: false, itens: [] },
 ]
 export const cuponsExcluidos = async () => []
-export const catalogoProdutos = async () => [
-  { produto_id: 9001, nome: 'TOMATE ITALIANO', unidade: 'kg' }, { produto_id: 9002, nome: 'GUARANA DIET LATA', unidade: 'un' },
-  { produto_id: 9003, nome: 'CEBOLA', unidade: 'kg' }, { produto_id: 9004, nome: 'CEBOLA ROXA', unidade: 'kg' },
-]
+export const catalogoProdutos = async () => {
+  const kg = (preco: number) => [{ preco, data: '2026-12-01', unidade: 'kg' }]
+  return [
+    { produto_id: 9001, nome: 'TOMATE ITALIANO', unidade: 'kg', compras: kg(5) }, { produto_id: 9002, nome: 'GUARANA DIET LATA', unidade: 'un' },
+    { produto_id: 9003, nome: 'CEBOLA', unidade: 'kg', compras: kg(4) }, { produto_id: 9004, nome: 'ARROZ BRANCO', unidade: 'kg', compras: kg(6) },
+  ]
+}
 export const fantasiasDosFornecedores = async () => ({})
 
 export const associarLembrado = vazio

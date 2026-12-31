@@ -14,7 +14,7 @@ import TituloDaTela from '../components/TituloDaTela'
 import { Icone } from '../components/Icones'
 import { useNaoEnviado } from '../lib/naoEnviado'
 import { nomeDoConhecido, type FornecedorConhecido } from './fornecedorBusca'
-import { formaSugerida, sugerirProdutoDoItem, TEXTO_ORIGEM, type OrigemSugestao } from './notaFotoAssociar'
+import { formaSugerida, sugerirProdutoDoItem, TEXTO_ORIGEM, type SugestaoDoItem } from './notaFotoAssociar'
 import { dicaDoItem, preencherDaLeitura, type CampoNotaLido, type ItemPreenchido, type RespostaLeituraNota } from './notaFotoRegras'
 import { lerPreco, lerQuantidade, problemaDaCompra, totalGeral } from './compraAvulsaRegras'
 import { REPETIDA_PREFIXO, ehErroRepetida } from './cupomRegras'
@@ -111,7 +111,7 @@ export default function FiscalSemXml() {
   const aplicado = useRef<{ numero: string; data: string; fornecedor: FornecedorConhecido | null; linhas: Linha[] } | null>(null)
   const [lendo, setLendo] = useState(false)
   const [leitura, setLeitura] = useState<{ avisos: string[]; fotoRuim: boolean; peloNome: boolean; peloCnpj: boolean } | null>(null)
-  const [sugestoes, setSugestoes] = useState<Record<number, { produtoId: number | null; origem: OrigemSugestao | null; unidade: string | null; candidato?: string }>>({})
+  const [sugestoes, setSugestoes] = useState<Record<number, SugestaoDoItem>>({})
   const [formaAuto, setFormaAuto] = useState<FormaFiscal | null>(null)
   const catalogoRef = useRef<ProdutoCatalogo[] | null>(null)
   const leituraNo = useRef(0)
@@ -213,7 +213,9 @@ export default function FiscalSemXml() {
   }
   /** Depois de preencher: sugere produto por item e a forma de pagamento. Só leitura; qualquer falha deixa tudo como está (o Ivan escolhe). */
   async function associarSugestoes(r: RespostaLeituraNota, numeroDaLeitura: number) {
-    const f = preencherDaLeitura(r.leitura, conhecidos ?? []).fornecedor
+    const pre = preencherDaLeitura(r.leitura, conhecidos ?? [])
+    // fornecedor achado só pelo NOME não é seguro para usar o que se lembra dele (produtos e forma de pagamento): nesse caso só o "parecido" vale
+    const f = pre.fornecedorPeloNome ? null : pre.fornecedor
     const ativo = () => leituraNo.current === numeroDaLeitura
     let cat: ProdutoCatalogo[] = catalogoRef.current ?? []
     if (cat.length === 0) { try { cat = (await api.catalogoProdutos()) ?? [] } catch { cat = [] } }
@@ -229,13 +231,15 @@ export default function FiscalSemXml() {
     setSugestoes(novas)
     setLinhas((ls) => ls.map((l) => {
       const s = novas[l.chave]
-      // só mexe na linha que o Ivan ainda não tocou (sem produto)
-      return s && s.produtoId !== null && l.produtoId === null ? { ...l, produtoId: s.produtoId, busca: '', unidade: s.unidade } : l
+      // só mexe na linha que o Ivan ainda não tocou: sem produto e com a busca ainda igual ao nome lido (se ele digitou algo, fica o que ele digitou)
+      const original = r.leitura.itens[l.chave - 1]?.descricao ?? ''
+      return s && s.produtoId !== null && l.produtoId === null && l.busca === original ? { ...l, produtoId: s.produtoId, busca: '', unidade: s.unidade } : l
     }))
     const sugerida = f ? formaSugerida(f.cnpj, padroes) : null
     if (sugerida && formaRef.current === null) { setForma(sugerida); setFormaAuto(sugerida) }
   }
   const tirarIncerto = (c: CampoNotaLido) => setIncertos((s) => { if (!s.has(c)) return s; const n = new Set(s); n.delete(c); return n })
+  const itensSugeridos = linhas.filter((l) => { const sg = sugestoes[l.chave]; return !!sg && sg.origem !== null && sg.produtoId !== null && sg.produtoId === l.produtoId }).length
   const dicas: Record<number, DicaDoItem> = {}
   for (const l of linhas) {
     const lido = lidos[l.chave]
@@ -247,9 +251,10 @@ export default function FiscalSemXml() {
     dicas[l.chave] = { texto: d.texto, alerta: d.alerta, faltam,
       // a marca "sugestão automática" só vale enquanto o produto na linha é o que o app escolheu; se o Ivan trocar, some
       ...(sg && sg.origem && sg.produtoId !== null && sg.produtoId === l.produtoId ? { sugestao: TEXTO_ORIGEM[sg.origem] } : {}),
-      ...(sg && sg.produtoId === null && sg.candidato ? { candidato: sg.candidato } : {}) }
+      ...(sg && sg.produtoId === null && sg.candidato ? { candidato: sg.candidato, candidatoId: sg.candidatoId, candidatoUnidade: sg.candidatoUnidade } : {}) }
   }
 
+  const veioDeSugestao = (l: Linha): boolean => { const sg = sugestoes[l.chave]; return !!sg && sg.origem !== null && sg.produtoId !== null && sg.produtoId === l.produtoId }
   const mudar = (chave: number, parte: Partial<Linha>) => { setConfirmando(false); setResultado(null); setLinhas((ls) => ls.map((l) => (l.chave === chave ? { ...l, ...parte } : l))) }
   const adicionar = () => { setConfirmando(false); setLinhas((ls) => [...ls, linhaVazia(proxima)]); setProxima((n) => n + 1) }
   const remover = (chave: number) => { setConfirmando(false); setLinhas((ls) => (ls.length > 1 ? ls.filter((l) => l.chave !== chave) : [linhaVazia(chave)])) }
@@ -292,6 +297,10 @@ export default function FiscalSemXml() {
         <button type="button" role="tab" className={`chip${modo === 'digitar' ? ' ativo' : ''}`} aria-selected={modo === 'digitar'} onClick={() => setModo('digitar')} data-testid="modo-digitar">Digitar</button>
       </div>
 
+      {(itensSugeridos > 0 || formaAuto !== null) && (
+        <p className="faixa-sugestoes" role="status" data-testid="faixa-sugestoes"><Icone nome="alerta" tamanho={22} />
+          <span>{itensSugeridos > 0 ? `${itensSugeridos === 1 ? '1 item foi sugerido sozinho' : `${itensSugeridos} itens foram sugeridos sozinhos`}. Confira cada um antes de lançar.` : ''}{itensSugeridos > 0 && formaAuto !== null ? ' ' : ''}{formaAuto !== null ? 'A forma de pagamento também veio sugerida: confira.' : ''}</span></p>
+      )}
       {erroLeitura && <p className="amarelo" role="alert" data-testid="leitura-erro">{erroLeitura}</p>}
       {modo === 'foto' && (
         <div className="etapa" data-testid="painel-foto">
@@ -324,10 +333,9 @@ export default function FiscalSemXml() {
         <div className="chips" role="group" aria-label="Forma de pagamento">
           {FORMAS_FISCAL.map((f) => (
             <button key={f.forma} type="button" className={`chip${forma === f.forma ? ' ativo' : ''}`} aria-pressed={forma === f.forma} disabled={enviando}
-              onClick={() => { setForma(f.forma); setFormaAuto(null); setContaPix(null); setConfirmando(false) }}>{f.rotulo}</button>
+              onClick={() => { setForma(f.forma); setFormaAuto(null); setContaPix(null); setConfirmando(false) }}>{f.rotulo}{forma === f.forma && formaAuto === f.forma && <span className="etiqueta-sugerido" data-testid="sem-xml-forma-sugerida">sugerido</span>}</button>
           ))}
         </div>
-        {forma !== null && forma === formaAuto && <p className="sugestao-auto" data-testid="sem-xml-forma-sugerida">Sugestão automática: a última nota deste fornecedor foi paga assim. Confira.</p>}
         {forma === 'pix' && <EscolhaContaPix contaPix={contaPix} desabilitado={enviando} aoEscolher={(c) => { setContaPix(c); setConfirmando(false) }} />}
         {forma === 'sem_cartao' && <p className="sub" data-testid="aviso-sem-financeiro">Só dá entrada no estoque: nada vai para o financeiro do SisChef.</p>}
         {(forma === 'dinheiro' || forma === 'tesouraria' || forma === 'pix') && <p className="sub" data-testid="aviso-com-financeiro">Entra no estoque e no financeiro, pago à vista hoje.</p>}
@@ -339,7 +347,6 @@ export default function FiscalSemXml() {
         <EtapaFornecedor fornecedor={fornecedor} buscaForn={buscaForn} conhecidos={conhecidos} cadastrando={cadastrando} envioId={envioId} enviando={enviando}
           aoBuscar={setBuscaForn} aoEscolher={(f) => { setFornecedor(f); setBuscaForn(''); setCadastrando(false); setConfirmando(false); setLeitura((l) => (l ? { ...l, peloNome: false, peloCnpj: false } : l)) }}
           aoTrocar={() => { setFornecedor(null); setBuscaForn(''); setConfirmando(false); setLeitura((l) => (l ? { ...l, peloNome: false, peloCnpj: false } : l)) }} aoCadastrar={() => setCadastrando(true)} aoVoltarDoCadastro={() => setCadastrando(false)} />
-        {fornecedor && leitura?.peloCnpj && <p className="sugestao-auto" data-testid="sem-xml-fornecedor-cnpj">Sugestão automática: fornecedor achado pelo CNPJ da nota. Confira.</p>}
         {fornecedor && leitura?.peloNome && <p className="amarelo" data-testid="sem-xml-conferir-fornecedor">Escolhi este fornecedor pelo nome que está na nota. Confira se é ele mesmo.</p>}
         {fornecedor === null && incertos.has('fornecedor') && <p className="amarelo" data-testid="sem-xml-fornecedor-incerto">Não consegui ler o fornecedor: escolha abaixo.</p>}
         <div className="dois-campos">
@@ -373,7 +380,13 @@ export default function FiscalSemXml() {
           <button type="button" className="botao" disabled={!pronta || enviando} onClick={() => { setResultado(null); setErro(''); setConfirmando(true) }} data-testid="sem-xml-lancar">Lançar</button>
         ) : (
           <div className="associar" data-testid="confirmar-sem-xml">
-            <p>Lançar no SisChef da <b>I. J. LAMEIRA SILVA</b> a nota <b>{documento}</b> de <b>{formatarReais(total)}</b> de <b>{fornecedor ? nomeDoConhecido(fornecedor) : ''}</b>, paga em <b>{rotuloForma}</b>, com {linhas.length} {linhas.length === 1 ? 'item' : 'itens'}?</p>
+            <p>Lançar no SisChef da <b>I. J. LAMEIRA SILVA</b> a nota <b>{documento}</b> de <b>{formatarReais(total)}</b> de <b>{fornecedor ? nomeDoConhecido(fornecedor) : ''}</b>, paga em <b>{rotuloForma}</b>, com {linhas.length} {linhas.length === 1 ? 'item' : 'itens'}:</p>
+            <ul className="confirmar-itens" data-testid="confirmar-itens">
+              {linhas.map((l) => (
+                <li key={l.chave} data-testid="confirmar-item">{produtoDe(l.produtoId)?.nome ?? `Produto ${l.produtoId}`} · {l.quantidade} · R$ {l.preco}
+                  {veioDeSugestao(l) && <> <span className="sugerido" data-testid="confirmar-item-sugerido">escolhido sozinho: confira</span></>}</li>
+              ))}
+            </ul>
             <div className="acoes">
               <button type="button" className="botao" disabled={enviando} onClick={() => void enviar()} data-testid="confirmar-lancamento">{enviando ? 'Enviando…' : 'Confirmar e lançar'}</button>
               <button type="button" className="botao secundario" disabled={enviando} onClick={() => setConfirmando(false)}>Voltar</button>

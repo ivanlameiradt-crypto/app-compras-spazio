@@ -318,93 +318,145 @@ describe('Fiscal sem XML: envio', () => {
 })
 
 describe('Fiscal sem XML: associação sugerida depois da leitura (OR-29)', () => {
-  const CAT2: ProdutoCatalogo[] = [
-    ...CATALOGO,
-    { produto_id: 2001, nome: 'CEBOLA', unidade: 'kg' },
+  const kg = (preco: number) => [{ preco, data: '2026-12-01', unidade: 'kg' }]
+  const CAT3: ProdutoCatalogo[] = [
+    { produto_id: 1001, nome: 'TOMATE ITALIANO OU SALADETE - INSUMOS', unidade: 'kg' },
+    { produto_id: 2001, nome: 'CEBOLA', unidade: 'kg', compras: kg(4) },
+    { produto_id: 2002, nome: 'CEBOLA ROXA', unidade: 'kg', compras: kg(6) },
     { produto_id: 3001, nome: 'GUARANA DIET LATA', unidade: 'un' },
+    { produto_id: 1002, nome: 'TOMATE CEREJA', unidade: 'kg', compras: kg(9) },
+    { produto_id: 4001, nome: 'ARROZ BRANCO', unidade: 'kg', compras: kg(6) },
   ]
   const lembrado = { cod_forn: '77', unidade_nota: 'UN', produto_id: 3001, produto_nome: 'GUARANA DIET LATA', unidade: 'un', conversao: null, preco_ref: 3, vezes: 2, ultima_em: null, assinaturas: ['GUARANA DIET LATA 350ML'] }
+  const lido = (descricao: string, unidade: string | null, preco: number | null) => ({ descricao, quantidade: 2, unidade, valor_unitario: preco, valor_total: preco === null ? null : preco * 2, incertos: [] as never[] })
   const LEITURA_3 = {
     ...LEITURA_BOA,
     leitura: { ...LEITURA_BOA.leitura, itens: [
-      { descricao: 'Guarana Diet Lata 350ml', quantidade: 12, unidade: 'UN', valor_unitario: 3.2, valor_total: 38.4, incertos: [] as never[] },
-      { descricao: 'CEBOLA KG', quantidade: 2, unidade: 'KG', valor_unitario: 4, valor_total: 8, incertos: [] as never[] },
-      { descricao: 'TOMATE ITALIANO KG', quantidade: 10, unidade: 'KG', valor_unitario: 5, valor_total: 50, incertos: [] as never[] },
+      { ...lido('Guarana Diet Lata 350ml', 'UN', 3.2), quantidade: 12 },
+      lido('CEBOLA', 'KG', 4.2),
+      lido('TOMATE CEREJA BANDEJA', 'CX', 9),
+      lido('ARROZ BRANCO', 'KG', 25),
     ] },
   }
-  const CAT3: ProdutoCatalogo[] = [...CAT2, { produto_id: 2002, nome: 'CEBOLA ROXA', unidade: 'kg' }, { produto_id: 1002, nome: 'TOMATE CEREJA', unidade: 'kg' }]
-
-  it('preenche o produto lembrado e o parecido com a marca de sugestão; o duvidoso fica vazio; nada é enviado', async () => {
+  const preparar = (leitura: Awaited<ReturnType<typeof api.lerNotaPorFoto>> = LEITURA_3, padroes: Record<string, string> = {}) => {
     m.catalogoProdutos.mockResolvedValue(CAT3)
     m.produtoLembradoDoFornecedor.mockResolvedValue([lembrado])
-    m.formasPadraoPorFornecedor.mockResolvedValue({})
-    m.lerNotaPorFoto.mockResolvedValue(LEITURA_3)
-    render(<FiscalSemXml />)
-    await userEvent.upload(screen.getByTestId('sem-xml-arquivo'), foto())
-    await screen.findByTestId('sem-xml-foto-recebida')
-    await waitFor(() => expect(screen.getAllByTestId('produto-escolhido').length).toBeGreaterThan(0))
+    m.formasPadraoPorFornecedor.mockResolvedValue(padroes)
+    m.lerNotaPorFoto.mockResolvedValue(leitura)
+  }
+  const enviarFoto = async () => { render(<FiscalSemXml />); await userEvent.upload(screen.getByTestId('sem-xml-arquivo'), foto()); await screen.findByTestId('sem-xml-foto-recebida') }
+
+  it('preenche lembrado e parecido (com etiqueta Conferir e UMA faixa no topo); duvidoso fica vazio com "Usar: X"; nada é enviado', async () => {
+    preparar()
+    await enviarFoto()
+    await waitFor(() => expect(screen.getAllByTestId('produto-escolhido').length).toBe(2))
     const itens = screen.getAllByTestId('linha-avulsa')
     expect(within(itens[0]).getByTestId('produto-escolhido')).toHaveTextContent('GUARANA DIET LATA')
-    expect(within(itens[0]).getByTestId('dica-sugestao')).toHaveTextContent('lembrado de compras anteriores')
+    expect(within(itens[0]).getByTestId('etiqueta-conferir')).toHaveTextContent('Conferir')
+    expect(within(itens[0]).getByTestId('dica-sugestao')).toHaveTextContent('compras anteriores')
     expect(within(itens[0]).getByTestId('quantidade-avulsa')).toHaveValue('12')
-    // CEBOLA tem dois produtos que encaixam (CEBOLA e CEBOLA ROXA não: só "cebola" no item): único forte = CEBOLA
     expect(within(itens[1]).getByTestId('produto-escolhido')).toHaveTextContent('CEBOLA')
     expect(within(itens[1]).getByTestId('dica-sugestao')).toHaveTextContent('parecido com o nome')
-    // tomate: "TOMATE ITALIANO OU SALADETE" não encaixa inteiro e há "TOMATE CEREJA": fica vazio, destacado
-    expect(within(itens[2]).queryByTestId('produto-escolhido')).toBeNull()
-    expect(within(itens[2]).getByTestId('dica-escolher')).toBeInTheDocument()
-    expect(within(itens[2]).getByTestId('dica-candidato')).toHaveTextContent('Talvez seja')
-    expect(screen.getByTestId('sem-xml-fornecedor-cnpj')).toHaveTextContent('CNPJ')
+    expect(screen.getByTestId('faixa-sugestoes')).toHaveTextContent(/itens foram sugeridos sozinhos\. Confira cada um antes de lançar\./)
+    expect(screen.getAllByTestId('faixa-sugestoes')).toHaveLength(1)
+    // arroz a R$ 25 (normal R$ 6): fica vazio, caixa "Escolha o produto" e botão de um toque
+    expect(within(itens[3]).queryByTestId('produto-escolhido')).toBeNull()
+    expect(within(itens[3]).getByTestId('dica-escolher')).toHaveTextContent('Escolha o produto.')
+    expect(within(itens[3]).getByTestId('usar-candidato')).toHaveTextContent('Usar: ARROZ BRANCO')
+    expect(within(itens[3]).getByTestId('dica-nota')).toHaveTextContent('Na nota:')
+    expect(screen.queryByText(/Talvez seja/)).toBeNull()
     expect(screen.getByTestId('sem-xml-lancar')).toBeDisabled()
     expect(m.enviarCompraAvulsa).not.toHaveBeenCalled()
   })
 
-  it('o Ivan troca o produto sugerido: a marca de sugestão some', async () => {
-    m.catalogoProdutos.mockResolvedValue(CAT2)
-    m.produtoLembradoDoFornecedor.mockResolvedValue([lembrado])
-    m.formasPadraoPorFornecedor.mockResolvedValue({})
-    m.lerNotaPorFoto.mockResolvedValue(LEITURA_3)
-    render(<FiscalSemXml />)
-    await userEvent.upload(screen.getByTestId('sem-xml-arquivo'), foto())
-    const primeiro = async () => within(screen.getAllByTestId('linha-avulsa')[0])
-    await waitFor(async () => expect((await primeiro()).queryByTestId('dica-sugestao')).not.toBeNull())
-    await userEvent.click((await primeiro()).getByRole('button', { name: 'Trocar' }))
-    expect((await primeiro()).queryByTestId('dica-sugestao')).toBeNull()
-    expect((await primeiro()).getByTestId('dica-escolher')).toBeInTheDocument()
+  it('"Usar: X" aceita a dica com um toque e a marca de sugestão não aparece (foi o Ivan que escolheu)', async () => {
+    preparar()
+    await enviarFoto()
+    await waitFor(() => expect(screen.getAllByTestId('produto-escolhido').length).toBe(2))
+    const arroz = within(screen.getAllByTestId('linha-avulsa')[3])
+    await userEvent.click(arroz.getByTestId('usar-candidato'))
+    expect(arroz.getByTestId('produto-escolhido')).toHaveTextContent('ARROZ BRANCO')
+    expect(arroz.queryByTestId('dica-sugestao')).toBeNull()
+    expect(arroz.queryByTestId('etiqueta-conferir')).toBeNull()
   })
 
-  it('forma de pagamento: sugere a da última nota do fornecedor, marcada; escolher outra tira a marca', async () => {
-    m.produtoLembradoDoFornecedor.mockResolvedValue([])
-    m.formasPadraoPorFornecedor.mockResolvedValue({ '75315333032655': 'dinheiro' })
-    m.lerNotaPorFoto.mockResolvedValue(LEITURA_BOA)
+  it('o Ivan troca o produto sugerido: a etiqueta some e a faixa diminui', async () => {
+    preparar()
+    await enviarFoto()
+    await waitFor(() => expect(screen.getAllByTestId('etiqueta-conferir').length).toBe(2))
+    await userEvent.click(within(screen.getAllByTestId('linha-avulsa')[0]).getByRole('button', { name: 'Trocar' }))
+    expect(screen.getAllByTestId('etiqueta-conferir')).toHaveLength(1)
+    expect(screen.getByTestId('faixa-sugestoes')).toHaveTextContent('1 item foi sugerido sozinho')
+  })
+
+  it('se o Ivan digitou na busca do item enquanto a sugestão chegava, o que ele digitou fica', async () => {
+    let soltar: (v: ProdutoLembradoLista) => void = () => undefined
+    type ProdutoLembradoLista = Awaited<ReturnType<typeof api.produtoLembradoDoFornecedor>>
+    preparar()
+    m.produtoLembradoDoFornecedor.mockReturnValue(new Promise((r) => { soltar = r }))
     render(<FiscalSemXml />)
     await userEvent.upload(screen.getByTestId('sem-xml-arquivo'), foto())
-    expect(await screen.findByTestId('sem-xml-forma-sugerida')).toHaveTextContent('Sugestão automática')
-    expect(screen.getByRole('button', { name: 'Dinheiro' })).toHaveAttribute('aria-pressed', 'true')
+    await screen.findByTestId('sem-xml-foto-recebida')
+    const busca = within(screen.getAllByTestId('linha-avulsa')[0]).getByTestId('busca-produto')
+    await userEvent.type(busca, ' X')
+    soltar([lembrado])
+    await waitFor(() => expect(screen.getAllByTestId('produto-escolhido').length).toBeGreaterThan(0))   // o item 2 (parecido) foi preenchido
+    expect(within(screen.getAllByTestId('linha-avulsa')[0]).getByTestId('busca-produto')).toHaveValue('Guarana Diet Lata 350ml X')
+    expect(within(screen.getAllByTestId('linha-avulsa')[0]).queryByTestId('produto-escolhido')).toBeNull()
+  })
+
+  it('fornecedor achado só pelo NOME: não usa o lembrado dele nem a forma de pagamento', async () => {
+    preparar({ ...LEITURA_3, leitura: { ...LEITURA_3.leitura, fornecedor: 'Atacadao', cnpj: null } }, { '75315333032655': 'boleto' })
+    await enviarFoto()
+    await waitFor(() => expect(screen.getAllByTestId('produto-escolhido').length).toBeGreaterThan(0))
+    expect(m.produtoLembradoDoFornecedor).not.toHaveBeenCalled()
+    expect(m.formasPadraoPorFornecedor).not.toHaveBeenCalled()
+    expect(within(screen.getAllByTestId('linha-avulsa')[0]).queryByTestId('produto-escolhido')).toBeNull()
+    expect(screen.queryByTestId('sem-xml-forma-sugerida')).toBeNull()
+  })
+
+  it('tela de confirmação lista o produto de cada item e destaca os escolhidos sozinhos', async () => {
+    preparar({ ...LEITURA_3, leitura: { ...LEITURA_3.leitura, itens: LEITURA_3.leitura.itens.slice(0, 2) } })
+    await enviarFoto()
+    await waitFor(() => expect(screen.getAllByTestId('produto-escolhido').length).toBe(2))
+    await forma('Dinheiro')
+    await userEvent.click(screen.getByTestId('sem-xml-lancar'))
+    const lista = screen.getByTestId('confirmar-itens')
+    expect(within(lista).getAllByTestId('confirmar-item')).toHaveLength(2)
+    expect(lista).toHaveTextContent('GUARANA DIET LATA')
+    expect(lista).toHaveTextContent('CEBOLA')
+    expect(within(lista).getAllByTestId('confirmar-item-sugerido')).toHaveLength(2)
+    expect(m.enviarCompraAvulsa).not.toHaveBeenCalled()
+  })
+
+  it('forma de pagamento: etiqueta "sugerido" no próprio botão; escolher outra tira a etiqueta', async () => {
+    preparar(LEITURA_BOA, { '75315333032655': 'dinheiro' })
+    await enviarFoto()
+    expect(await screen.findByTestId('sem-xml-forma-sugerida')).toHaveTextContent('sugerido')
+    expect(screen.getByRole('button', { name: /^Dinheiro/ })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: /^Dinheiro/ })).toContainElement(screen.getByTestId('sem-xml-forma-sugerida'))
     await forma('PIX')
     expect(screen.queryByTestId('sem-xml-forma-sugerida')).toBeNull()
   })
 
-  it('sem padrão do fornecedor, ou se o Ivan já escolheu a forma: não mexe', async () => {
-    m.produtoLembradoDoFornecedor.mockResolvedValue([])
-    m.formasPadraoPorFornecedor.mockResolvedValue({})
-    m.lerNotaPorFoto.mockResolvedValue(LEITURA_BOA)
+  it('se o Ivan já escolheu a forma, não mexe; se as consultas de apoio falham, a leitura segue como antes', async () => {
+    preparar(LEITURA_BOA, { '75315333032655': 'dinheiro' })
     render(<FiscalSemXml />)
     await forma('PIX')
     await userEvent.upload(screen.getByTestId('sem-xml-arquivo'), foto())
     await screen.findByTestId('sem-xml-foto-recebida')
+    await waitFor(() => expect(m.formasPadraoPorFornecedor).toHaveBeenCalled())
     expect(screen.queryByTestId('sem-xml-forma-sugerida')).toBeNull()
     expect(screen.getByRole('button', { name: 'PIX' })).toHaveAttribute('aria-pressed', 'true')
   })
 
-  it('se as consultas de apoio falham, a leitura segue como antes (o Ivan escolhe)', async () => {
+  it('consultas de apoio com erro: tudo vazio, o Ivan escolhe', async () => {
+    preparar(LEITURA_BOA)
     m.produtoLembradoDoFornecedor.mockRejectedValue(new Error('x'))
     m.formasPadraoPorFornecedor.mockRejectedValue(new Error('x'))
-    m.lerNotaPorFoto.mockResolvedValue(LEITURA_BOA)
-    render(<FiscalSemXml />)
-    await userEvent.upload(screen.getByTestId('sem-xml-arquivo'), foto())
-    await screen.findByTestId('sem-xml-foto-recebida')
+    await enviarFoto()
     expect(screen.getByTestId('sem-xml-numero')).toHaveValue('4521')
     expect(screen.queryByTestId('sem-xml-forma-sugerida')).toBeNull()
+    expect(screen.queryByTestId('faixa-sugestoes')).toBeNull()
   })
 })

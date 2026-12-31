@@ -234,7 +234,13 @@ a.botao { display: inline-flex; text-decoration: none; }
 .rodape-cotacoes { margin-top: 24px; }
 .nota-item { font-size: 16px; color: var(--aviso-texto); }
 .linha-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.sugestao-auto { padding: 8px 10px; border-radius: 10px; background: var(--ok-fundo); color: var(--ok-texto); font-size: 16px; } /* OR-29: o que o app escolheu sozinho; o Ivan confere */
+.faixa-sugestoes { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; background: var(--aviso-fundo); color: var(--aviso-texto); border: 2px solid var(--amarelo); font-size: 17px; font-weight: 700; } /* OR-29: UMA faixa para tudo o que o app escolheu sozinho (aviso, não verde: verde é só para o que o Ivan já confirmou) */
+.etiqueta-conferir, .etiqueta-sugerido { display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px; border-radius: 999px; background: var(--aviso-fundo); color: var(--aviso-texto); border: 1px solid var(--amarelo); font-size: 14px; font-weight: 800; margin-left: 8px; }
+.etiqueta-sugerido { margin-left: 6px; }
+.escolha-produto { padding: 10px 12px; border-radius: 12px; background: var(--aviso-fundo); color: var(--aviso-texto); border: 2px solid var(--amarelo); display: grid; gap: 8px; }
+.escolha-produto .usar-candidato { min-height: 48px; }
+.confirmar-itens { margin: 6px 0; padding-left: 18px; display: grid; gap: 4px; }
+.confirmar-itens .sugerido { background: var(--aviso-fundo); color: var(--aviso-texto); border-radius: 8px; padding: 2px 6px; font-weight: 700; }
 .amarelo { padding: 8px 10px; border-radius: 10px; background: var(--aviso-fundo); color: var(--aviso-texto); font-size: 16px; }
 label.campo-incerto > input:not([type='checkbox']):not([type='radio']):not([type='file']) { background: var(--aviso-fundo); border: 2px solid var(--amarelo); color: var(--texto); }
 .lendo-nota { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 14px; background: var(--aviso-fundo); color: var(--aviso-texto); border: 2px solid var(--amarelo); font-size: 18px; font-weight: 700; }

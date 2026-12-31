@@ -1,5 +1,6 @@
 // Etapas de fornecedor e de itens, compartilhadas pela "Compras avulsas" e pela "Fiscal sem XML" (29/11/2026): mesma busca, mesmo cadastro, mesma unidade do banco.
 // Os dados ficam no pai (componentes controlados); aqui só a tela.
+import { Icone } from '../components/Icones'
 import * as api from '../lib/api'
 import { formatarReais } from '../lib/regras'
 import { CONTAS_PIX, CONTA_DINHEIRO, CONTA_TESOURARIA } from '../cupom/formasPagamento'
@@ -93,7 +94,7 @@ export function EtapaFornecedor({ fornecedor, buscaForn, conhecidos, cadastrando
 
 /** Ajuda por item quando a linha veio da leitura da nota por foto (OR-28): o que a nota diz, alerta de unidade e o que a IA não leu. */
 /** `sugestao` = de onde veio o produto que o app já escolheu sozinho (OR-29); `candidato` = o produto mais provável quando o app NÃO escolheu. */
-export interface DicaDoItem { texto: string; alerta: string; faltam: string[]; sugestao?: string; candidato?: string }
+export interface DicaDoItem { texto: string; alerta: string; faltam: string[]; sugestao?: string; candidato?: string; candidatoId?: number; candidatoUnidade?: string | null }
 
 export function EtapaItens({ linhas, catalogo, catalogoFalhou, enviando, carregarCatalogo, aoCadastrarProduto, mudar, adicionar, remover, dicas }: {
   linhas: Linha[]; catalogo: ProdutoCatalogo[] | null; catalogoFalhou: boolean; enviando: boolean; carregarCatalogo: () => void
@@ -114,6 +115,7 @@ export function EtapaItens({ linhas, catalogo, catalogoFalhou, enviando, carrega
         return (
           <li key={l.chave} data-testid="linha-avulsa">
             <div className="linha-topo"><b>Item {i + 1}</b>
+              {l.produtoId !== null && dicas?.[l.chave]?.sugestao && <span className="etiqueta-conferir" data-testid="etiqueta-conferir"><Icone nome="alerta" tamanho={18} /> Conferir</span>}
               <button type="button" className="link" disabled={enviando} onClick={() => remover(l.chave)} aria-label={`Tirar o item ${i + 1}`}>Tirar</button>
             </div>
             {l.produtoId === null ? (
@@ -164,9 +166,16 @@ export function EtapaItens({ linhas, catalogo, catalogoFalhou, enviando, carrega
             {dicas?.[l.chave] && (
               <div data-testid="dica-item">
                 {dicas[l.chave].texto && <p className="sub" data-testid="dica-nota">{dicas[l.chave].texto}</p>}
-                {l.produtoId === null && <p className="amarelo" data-testid="dica-escolher">Escolha o produto da lista do app para este item.</p>}
-                {l.produtoId === null && dicas[l.chave].candidato && <p className="sub" data-testid="dica-candidato">Talvez seja: {dicas[l.chave].candidato}. Não escolhi sozinho: confira.</p>}
-                {l.produtoId !== null && dicas[l.chave].sugestao && <p className="sugestao-auto" data-testid="dica-sugestao">{dicas[l.chave].sugestao}</p>}
+                {l.produtoId === null && (
+                  <div className="escolha-produto" data-testid="dica-escolher">
+                    <p><b>Escolha o produto.</b></p>
+                    {dicas[l.chave].candidatoId != null && (
+                      <button type="button" className="botao secundario usar-candidato" disabled={enviando} data-testid="usar-candidato"
+                        onClick={() => mudar(l.chave, { produtoId: dicas[l.chave].candidatoId as number, busca: '', unidade: dicas[l.chave].candidatoUnidade ?? null })}>Usar: {dicas[l.chave].candidato}</button>
+                    )}
+                  </div>
+                )}
+                {l.produtoId !== null && dicas[l.chave].sugestao && <p className="sub" data-testid="dica-sugestao">{dicas[l.chave].sugestao}</p>}
                 {dicas[l.chave].alerta && l.produtoId !== null && <p className="amarelo" data-testid="dica-unidade">{dicas[l.chave].alerta}</p>}
                 {dicas[l.chave].faltam.length > 0 && <p className="amarelo" data-testid="dica-incerto">Não consegui ler {dicas[l.chave].faltam.join(' nem ')}: digite.</p>}
               </div>
