@@ -117,6 +117,7 @@ const TABELAS_ESPERADAS = [
   'itens_semana',
   'lista_regras', // C2
   'nfe_aprendizado', // memória de embalagem das notas fiscais (fornecedor + código na nota + unidade → produto e fator)
+  'nota_foto_leitura', // OR-28: uma linha por leitura da nota por foto (teto diário da IA; só admin lê)
   'produto_cadastro', // pedidos de cadastro de produto novo no SisChef feitos pelo app
   'produto_planilha', // a unidade do SisChef de cada produto, da planilha do Ivan
   'semanas',
