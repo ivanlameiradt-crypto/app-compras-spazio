@@ -316,3 +316,95 @@ describe('Fiscal sem XML: envio', () => {
     expect(m.enviarCompraAvulsa.mock.calls[1][0].outra_compra).toBe(true)
   })
 })
+
+describe('Fiscal sem XML: associação sugerida depois da leitura (OR-29)', () => {
+  const CAT2: ProdutoCatalogo[] = [
+    ...CATALOGO,
+    { produto_id: 2001, nome: 'CEBOLA', unidade: 'kg' },
+    { produto_id: 3001, nome: 'GUARANA DIET LATA', unidade: 'un' },
+  ]
+  const lembrado = { cod_forn: '77', unidade_nota: 'UN', produto_id: 3001, produto_nome: 'GUARANA DIET LATA', unidade: 'un', conversao: null, preco_ref: 3, vezes: 2, ultima_em: null, assinaturas: ['GUARANA DIET LATA 350ML'] }
+  const LEITURA_3 = {
+    ...LEITURA_BOA,
+    leitura: { ...LEITURA_BOA.leitura, itens: [
+      { descricao: 'Guarana Diet Lata 350ml', quantidade: 12, unidade: 'UN', valor_unitario: 3.2, valor_total: 38.4, incertos: [] as never[] },
+      { descricao: 'CEBOLA KG', quantidade: 2, unidade: 'KG', valor_unitario: 4, valor_total: 8, incertos: [] as never[] },
+      { descricao: 'TOMATE ITALIANO KG', quantidade: 10, unidade: 'KG', valor_unitario: 5, valor_total: 50, incertos: [] as never[] },
+    ] },
+  }
+  const CAT3: ProdutoCatalogo[] = [...CAT2, { produto_id: 2002, nome: 'CEBOLA ROXA', unidade: 'kg' }, { produto_id: 1002, nome: 'TOMATE CEREJA', unidade: 'kg' }]
+
+  it('preenche o produto lembrado e o parecido com a marca de sugestão; o duvidoso fica vazio; nada é enviado', async () => {
+    m.catalogoProdutos.mockResolvedValue(CAT3)
+    m.produtoLembradoDoFornecedor.mockResolvedValue([lembrado])
+    m.formasPadraoPorFornecedor.mockResolvedValue({})
+    m.lerNotaPorFoto.mockResolvedValue(LEITURA_3)
+    render(<FiscalSemXml />)
+    await userEvent.upload(screen.getByTestId('sem-xml-arquivo'), foto())
+    await screen.findByTestId('sem-xml-foto-recebida')
+    await waitFor(() => expect(screen.getAllByTestId('produto-escolhido').length).toBeGreaterThan(0))
+    const itens = screen.getAllByTestId('linha-avulsa')
+    expect(within(itens[0]).getByTestId('produto-escolhido')).toHaveTextContent('GUARANA DIET LATA')
+    expect(within(itens[0]).getByTestId('dica-sugestao')).toHaveTextContent('lembrado de compras anteriores')
+    expect(within(itens[0]).getByTestId('quantidade-avulsa')).toHaveValue('12')
+    // CEBOLA tem dois produtos que encaixam (CEBOLA e CEBOLA ROXA não: só "cebola" no item): único forte = CEBOLA
+    expect(within(itens[1]).getByTestId('produto-escolhido')).toHaveTextContent('CEBOLA')
+    expect(within(itens[1]).getByTestId('dica-sugestao')).toHaveTextContent('parecido com o nome')
+    // tomate: "TOMATE ITALIANO OU SALADETE" não encaixa inteiro e há "TOMATE CEREJA": fica vazio, destacado
+    expect(within(itens[2]).queryByTestId('produto-escolhido')).toBeNull()
+    expect(within(itens[2]).getByTestId('dica-escolher')).toBeInTheDocument()
+    expect(within(itens[2]).getByTestId('dica-candidato')).toHaveTextContent('Talvez seja')
+    expect(screen.getByTestId('sem-xml-fornecedor-cnpj')).toHaveTextContent('CNPJ')
+    expect(screen.getByTestId('sem-xml-lancar')).toBeDisabled()
+    expect(m.enviarCompraAvulsa).not.toHaveBeenCalled()
+  })
+
+  it('o Ivan troca o produto sugerido: a marca de sugestão some', async () => {
+    m.catalogoProdutos.mockResolvedValue(CAT2)
+    m.produtoLembradoDoFornecedor.mockResolvedValue([lembrado])
+    m.formasPadraoPorFornecedor.mockResolvedValue({})
+    m.lerNotaPorFoto.mockResolvedValue(LEITURA_3)
+    render(<FiscalSemXml />)
+    await userEvent.upload(screen.getByTestId('sem-xml-arquivo'), foto())
+    const primeiro = async () => within(screen.getAllByTestId('linha-avulsa')[0])
+    await waitFor(async () => expect((await primeiro()).queryByTestId('dica-sugestao')).not.toBeNull())
+    await userEvent.click((await primeiro()).getByRole('button', { name: 'Trocar' }))
+    expect((await primeiro()).queryByTestId('dica-sugestao')).toBeNull()
+    expect((await primeiro()).getByTestId('dica-escolher')).toBeInTheDocument()
+  })
+
+  it('forma de pagamento: sugere a da última nota do fornecedor, marcada; escolher outra tira a marca', async () => {
+    m.produtoLembradoDoFornecedor.mockResolvedValue([])
+    m.formasPadraoPorFornecedor.mockResolvedValue({ '75315333032655': 'dinheiro' })
+    m.lerNotaPorFoto.mockResolvedValue(LEITURA_BOA)
+    render(<FiscalSemXml />)
+    await userEvent.upload(screen.getByTestId('sem-xml-arquivo'), foto())
+    expect(await screen.findByTestId('sem-xml-forma-sugerida')).toHaveTextContent('Sugestão automática')
+    expect(screen.getByRole('button', { name: 'Dinheiro' })).toHaveAttribute('aria-pressed', 'true')
+    await forma('PIX')
+    expect(screen.queryByTestId('sem-xml-forma-sugerida')).toBeNull()
+  })
+
+  it('sem padrão do fornecedor, ou se o Ivan já escolheu a forma: não mexe', async () => {
+    m.produtoLembradoDoFornecedor.mockResolvedValue([])
+    m.formasPadraoPorFornecedor.mockResolvedValue({})
+    m.lerNotaPorFoto.mockResolvedValue(LEITURA_BOA)
+    render(<FiscalSemXml />)
+    await forma('PIX')
+    await userEvent.upload(screen.getByTestId('sem-xml-arquivo'), foto())
+    await screen.findByTestId('sem-xml-foto-recebida')
+    expect(screen.queryByTestId('sem-xml-forma-sugerida')).toBeNull()
+    expect(screen.getByRole('button', { name: 'PIX' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('se as consultas de apoio falham, a leitura segue como antes (o Ivan escolhe)', async () => {
+    m.produtoLembradoDoFornecedor.mockRejectedValue(new Error('x'))
+    m.formasPadraoPorFornecedor.mockRejectedValue(new Error('x'))
+    m.lerNotaPorFoto.mockResolvedValue(LEITURA_BOA)
+    render(<FiscalSemXml />)
+    await userEvent.upload(screen.getByTestId('sem-xml-arquivo'), foto())
+    await screen.findByTestId('sem-xml-foto-recebida')
+    expect(screen.getByTestId('sem-xml-numero')).toHaveValue('4521')
+    expect(screen.queryByTestId('sem-xml-forma-sugerida')).toBeNull()
+  })
+})

@@ -92,7 +92,8 @@ export function EtapaFornecedor({ fornecedor, buscaForn, conhecidos, cadastrando
 }
 
 /** Ajuda por item quando a linha veio da leitura da nota por foto (OR-28): o que a nota diz, alerta de unidade e o que a IA não leu. */
-export interface DicaDoItem { texto: string; alerta: string; faltam: string[] }
+/** `sugestao` = de onde veio o produto que o app já escolheu sozinho (OR-29); `candidato` = o produto mais provável quando o app NÃO escolheu. */
+export interface DicaDoItem { texto: string; alerta: string; faltam: string[]; sugestao?: string; candidato?: string }
 
 export function EtapaItens({ linhas, catalogo, catalogoFalhou, enviando, carregarCatalogo, aoCadastrarProduto, mudar, adicionar, remover, dicas }: {
   linhas: Linha[]; catalogo: ProdutoCatalogo[] | null; catalogoFalhou: boolean; enviando: boolean; carregarCatalogo: () => void
@@ -164,6 +165,8 @@ export function EtapaItens({ linhas, catalogo, catalogoFalhou, enviando, carrega
               <div data-testid="dica-item">
                 {dicas[l.chave].texto && <p className="sub" data-testid="dica-nota">{dicas[l.chave].texto}</p>}
                 {l.produtoId === null && <p className="amarelo" data-testid="dica-escolher">Escolha o produto da lista do app para este item.</p>}
+                {l.produtoId === null && dicas[l.chave].candidato && <p className="sub" data-testid="dica-candidato">Talvez seja: {dicas[l.chave].candidato}. Não escolhi sozinho: confira.</p>}
+                {l.produtoId !== null && dicas[l.chave].sugestao && <p className="sugestao-auto" data-testid="dica-sugestao">{dicas[l.chave].sugestao}</p>}
                 {dicas[l.chave].alerta && l.produtoId !== null && <p className="amarelo" data-testid="dica-unidade">{dicas[l.chave].alerta}</p>}
                 {dicas[l.chave].faltam.length > 0 && <p className="amarelo" data-testid="dica-incerto">Não consegui ler {dicas[l.chave].faltam.join(' nem ')}: digite.</p>}
               </div>

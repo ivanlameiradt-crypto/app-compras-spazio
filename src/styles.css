@@ -234,6 +234,7 @@ a.botao { display: inline-flex; text-decoration: none; }
 .rodape-cotacoes { margin-top: 24px; }
 .nota-item { font-size: 16px; color: var(--aviso-texto); }
 .linha-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sugestao-auto { padding: 8px 10px; border-radius: 10px; background: var(--ok-fundo); color: var(--ok-texto); font-size: 16px; } /* OR-29: o que o app escolheu sozinho; o Ivan confere */
 .amarelo { padding: 8px 10px; border-radius: 10px; background: var(--aviso-fundo); color: var(--aviso-texto); font-size: 16px; }
 label.campo-incerto > input:not([type='checkbox']):not([type='radio']):not([type='file']) { background: var(--aviso-fundo); border: 2px solid var(--amarelo); color: var(--texto); }
 .lendo-nota { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 14px; background: var(--aviso-fundo); color: var(--aviso-texto); border: 2px solid var(--amarelo); font-size: 18px; font-weight: 700; }
