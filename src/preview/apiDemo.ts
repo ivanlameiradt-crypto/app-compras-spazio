@@ -109,8 +109,9 @@ export const enviarCupom = vazio
 export const escolherSenhaInicial = vazio
 export const esquecerEmbalagem = vazio
 export const excluirCupom = vazio
-export const formasPadraoPorFornecedor = async () => ({})
-export const fornecedoresConhecidos = async () => []
+// OR-29 (demonstração, dados FALSOS): fornecedor, produtos, o que o app "lembra" e a forma da última nota, para ver a associação sugerida da foto sem banco.
+export const formasPadraoPorFornecedor = async () => ({ '75315333032655': 'boleto' } as Record<string, string>)
+export const fornecedoresConhecidos = async () => [{ cnpj: '75315333032655', razao: 'ATACADAO S.A.', fantasia: 'ATACADÃO' }]
 export const gravarPedido = vazio
 export const historicoItem = vazio
 export const iaGravada = vazio
@@ -136,7 +137,9 @@ export const lerNotaPorFoto = async (arquivo?: File) => {
   }
   return { ok: true as const, foto_ruim: false, usadas_hoje: 1, limite_dia: 40, avisos: [] as string[],
     leitura: { fornecedor: 'ATACADAO S.A.', cnpj: '75315333032655', numero: '4521', data: '2026-12-20', incertos: [] as never[], itens: [
-      { descricao: 'TOMATE ITALIANO KG', quantidade: 10, unidade: 'KG', valor_unitario: 5, valor_total: 50, incertos: [] as never[] }] } }
+      { descricao: 'TOMATE ITALIANO KG', quantidade: 10, unidade: 'KG', valor_unitario: 5, valor_total: 50, incertos: [] as never[] },   // "parecido com o nome"
+      { descricao: 'Guarana Diet Lata 350ml', quantidade: 12, unidade: 'UN', valor_unitario: 3.2, valor_total: 38.4, incertos: [] as never[] },   // "lembrado de compras anteriores"
+      { descricao: 'TOMATE CEREJA BANDEJA', quantidade: 3, unidade: 'KG', valor_unitario: 4, valor_total: 12, incertos: [] as never[] }] } }   // duvidoso: fica vazio e destacado
 }
 export const liberarLoja = vazio
 export const linhasDaSemana = async () => linhasAbertas
@@ -213,7 +216,10 @@ export const cuponsRecentes = async () => [
   { id: 'k2', estado: 'REVISAR', emitente_nome: 'Padaria Sol', valor_a_pagar: 87.9, pedido_sischef: null, criado_em: dia(-1) + 'T15:00:00Z', motivo: 'fornecedor não encontrado no SisChef', teste: false, itens: [] },
 ]
 export const cuponsExcluidos = async () => []
-export const catalogoProdutos = async () => []
+export const catalogoProdutos = async () => [
+  { produto_id: 9001, nome: 'TOMATE ITALIANO', unidade: 'kg' }, { produto_id: 9002, nome: 'GUARANA DIET LATA', unidade: 'un' },
+  { produto_id: 9003, nome: 'CEBOLA', unidade: 'kg' }, { produto_id: 9004, nome: 'CEBOLA ROXA', unidade: 'kg' },
+]
 export const fantasiasDosFornecedores = async () => ({})
 
 export const associarLembrado = vazio
@@ -223,4 +229,4 @@ export const tentarDeNovoCupom = vazio
 export const terminarPedidoDaNota = vazio
 export const contagemDaSemana = async () => new Map<number, number>()
 export const historicoDeCompras = async () => []
-export const produtoLembradoDoFornecedor = async () => null
+export const produtoLembradoDoFornecedor = async () => [{ cod_forn: '77', unidade_nota: 'UN', produto_id: 9002, produto_nome: 'GUARANA DIET LATA', unidade: 'un', conversao: null, preco_ref: 3, vezes: 2, ultima_em: null, assinaturas: ['GUARANA DIET LATA 350ML'] }]
