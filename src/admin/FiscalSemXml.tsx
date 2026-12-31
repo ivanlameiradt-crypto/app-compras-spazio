@@ -104,6 +104,7 @@ export default function FiscalSemXml() {
   const [modo, setModo] = useState<Modo>('foto')
   const [foto, setFoto] = useState<string | null>(null)
   const arquivoRef = useRef<HTMLInputElement>(null)
+  const aplicado = useRef<{ numero: string; data: string; fornecedor: FornecedorConhecido | null; linhas: Linha[] } | null>(null)
   const [lendo, setLendo] = useState(false)
   const [leitura, setLeitura] = useState<{ avisos: string[]; fotoRuim: boolean; peloNome: boolean } | null>(null)
   const [erroLeitura, setErroLeitura] = useState('')
@@ -169,14 +170,28 @@ export default function FiscalSemXml() {
     setLinhas(novas.length > 0 ? novas : [linhaVazia(1)]); setProxima(Math.max(novas.length, 1) + 1)
     setLidos(Object.fromEntries(p.itens.map((it, i) => [i + 1, it])))
     setLeitura({ avisos: r.avisos, fotoRuim: r.foto_ruim, peloNome: p.fornecedorPeloNome })
+    aplicado.current = { numero: p.numero, data: p.data, fornecedor: p.fornecedor, linhas: novas }
     setConfirmando(false); setResultado(null); setRepetida(null)
   }
+  /** Uma leitura nova começa limpando o que a ANTERIOR preencheu e o usuário não mexeu; o que ele digitou ou escolheu à mão fica. */
+  function limparLeituraAnterior() {
+    const a = aplicado.current
+    setLeitura(null); setIncertos(new Set()); setLidos({}); setErroLeitura('')
+    if (!a) return
+    setNumero((v) => (v === a.numero ? '' : v)); setData((v) => (v === a.data ? '' : v))
+    setFornecedor((f) => (f === a.fornecedor ? null : f)); setBuscaForn('')
+    setLinhas((ls) => {
+      const sobra = ls.filter((l) => !a.linhas.some((x) => x.chave === l.chave && x.produtoId === l.produtoId && x.busca === l.busca && x.quantidade === l.quantidade && x.preco === l.preco))
+      return sobra.length > 0 ? sobra : [linhaVazia(1)]
+    })
+    aplicado.current = null
+  }
   async function lerFoto(arquivo: File) {
-    setFoto(arquivo.name); setLendo(true); setErroLeitura(''); setLeitura(null)
+    limparLeituraAnterior(); setFoto(arquivo.name); setLendo(true)
     try {
       aplicarLeitura(await api.lerNotaPorFoto(arquivo))
     } catch (e) {
-      setErroLeitura(`${mensagem(e)} Você pode digitar a nota.`); setModo('digitar')   // limite do dia, IA parada, PDF grande: cai no modo digitar
+      const t = mensagem(e); setErroLeitura(/digit/i.test(t) ? t : `${t} Você pode digitar a nota.`); setModo('digitar')   // limite do dia, IA parada, PDF grande: cai no modo digitar
     } finally {
       setLendo(false)
     }
@@ -230,7 +245,7 @@ export default function FiscalSemXml() {
       <p className="sub">Nota que não chegou por arquivo XML: papel, foto, PDF ou de outra empresa (ex.: SP Delivery). Entra no estoque e no financeiro da <b>I. J. Lameira Silva</b> no SisChef, com as mesmas funções do Fiscal e do Cupom.</p>
 
       <div className="chips" role="tablist" aria-label="Como informar a nota">
-        <button type="button" role="tab" className={`chip${modo === 'foto' ? ' ativo' : ''}`} aria-selected={modo === 'foto'} onClick={() => setModo('foto')} data-testid="modo-foto">Bater a foto</button>
+        <button type="button" role="tab" className={`chip${modo === 'foto' ? ' ativo' : ''}`} aria-selected={modo === 'foto'} onClick={() => { setModo('foto'); setErroLeitura('') }} data-testid="modo-foto">Bater a foto</button>
         <button type="button" role="tab" className={`chip${modo === 'digitar' ? ' ativo' : ''}`} aria-selected={modo === 'digitar'} onClick={() => setModo('digitar')} data-testid="modo-digitar">Digitar</button>
       </div>
 

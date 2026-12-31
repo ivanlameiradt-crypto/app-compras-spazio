@@ -12,6 +12,15 @@ export const MAX_BASE64 = 6_000_000
 export const TIPOS_IMAGEM = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'] as const
 export const TIPO_PDF = 'application/pdf'
 export const MAX_ITENS = 120
+/** PDF com mais páginas que isso é recusado ANTES de gastar leitura da IA (contagem simples dos objetos /Type /Page). */
+export const MAX_PAGINAS_PDF = 5
+
+/** Conta as páginas de um PDF pelos objetos `/Type /Page` (não conta `/Type /Pages`). PDF com páginas dentro de fluxo comprimido pode contar a menos: é uma trava simples, não uma leitura completa. */
+export function contarPaginasPdf(base64: string): number {
+  let texto = ''
+  try { texto = atob(base64) } catch { return 0 }
+  return (texto.match(/\/Type\s*\/Page(?![A-Za-z])/g) ?? []).length
+}
 
 export const CAMPOS_NOTA = ['fornecedor', 'cnpj', 'numero', 'data'] as const
 export const CAMPOS_ITEM = ['descricao', 'quantidade', 'unidade', 'valor_unitario', 'valor_total'] as const
@@ -30,7 +39,7 @@ export interface RespostaLeitura { ok: true; leitura: LeituraNota; avisos: strin
 
 export interface Corpo { arquivo_base64?: unknown; tipo?: unknown }
 export interface Resultado { status: number; corpo: Record<string, unknown> }
-export type CodigoErro = 'metodo' | 'sessao' | 'nao_admin' | 'entrada' | 'limite' | 'sem_chave' | 'sem_credito' | 'ocupada' | 'tempo' | 'api' | 'banco' | 'ilegivel'
+export type CodigoErro = 'paginas' | 'metodo' | 'sessao' | 'nao_admin' | 'entrada' | 'limite' | 'sem_chave' | 'sem_credito' | 'ocupada' | 'tempo' | 'api' | 'banco' | 'ilegivel'
 
 export type PedidoModelo = {
   model: string; max_tokens: number; temperature: number; system: string
@@ -50,6 +59,7 @@ export const MENSAGENS: Record<CodigoErro, string> = {
   metodo: 'Pedido não permitido.',
   sessao: 'Sua sessão acabou. Entre no app de novo.',
   nao_admin: 'Só o administrador pode ler a nota por foto.',
+  paginas: 'PDF com muitas páginas: envie só a página da nota ou bata a foto.',
   entrada: 'Não consegui usar esse arquivo. Bata outra foto ou escolha um PDF menor.',
   limite: 'O limite diário de leituras por foto foi atingido; digite a nota.',
   sem_chave: 'A leitura por foto ainda não está ligada; digite a nota.',
@@ -60,7 +70,7 @@ export const MENSAGENS: Record<CodigoErro, string> = {
   banco: 'Não consegui conferir o limite de leituras agora; digite a nota.',
   ilegivel: 'Não consegui ler esta foto; bata outra ou digite.',
 }
-const STATUS: Record<CodigoErro, number> = { metodo: 405, sessao: 401, nao_admin: 403, entrada: 400, limite: 429, sem_chave: 503, sem_credito: 503, ocupada: 503, tempo: 504, api: 502, banco: 503, ilegivel: 502 }
+const STATUS: Record<CodigoErro, number> = { metodo: 405, sessao: 401, nao_admin: 403, entrada: 400, paginas: 400, limite: 429, sem_chave: 503, sem_credito: 503, ocupada: 503, tempo: 504, api: 502, banco: 503, ilegivel: 502 }
 const falha = (c: CodigoErro): Resultado => ({ status: STATUS[c], corpo: { ok: false, codigo: c, erro: MENSAGENS[c] } })
 
 // ---------- entrada
@@ -207,6 +217,7 @@ export async function tratar(corpo: unknown, deps: Deps, modelo: string, hoje: s
   if (!deps.chaveExiste()) return falha('sem_chave')   // antes de gastar uma leitura do teto
   const e = validarEntrada(corpo)
   if (!e.ok) return falha('entrada')
+  if (e.tipo === TIPO_PDF && contarPaginasPdf(e.base64) > MAX_PAGINAS_PDF) return falha('paginas')   // sem custo de IA e sem gastar leitura do teto
   let reserva: Reserva
   try { reserva = await deps.reservar(LIMITE_DIA, LIMITE_USUARIO) } catch { return falha('banco') }
   if ('erro' in reserva) return falha(reserva.erro)

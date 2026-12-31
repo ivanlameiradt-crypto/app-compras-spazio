@@ -9,7 +9,7 @@ import { EVENTO_SAIU, esquecerUsuario } from '../auth/usuarioGuardado'
 import { ErroRede, ehErroTemporario, enfileirar, processar, type Op } from './fila'
 import { emailDoLogin } from './login'
 import { mensagemDeErroDaFoto, reduzirFoto } from './foto'
-import type { RespostaLeituraNota } from '../admin/notaFotoRegras'
+import { MAX_PAGINAS_PDF, TEXTO_PDF_PAGINAS, contarPaginasDoPdf, type RespostaLeituraNota } from '../admin/notaFotoRegras'
 import { ehUnidadeDaLista } from './unidadesDaLista'
 import type { ProdutoHistorico } from './sugestaoCompra'
 import type {
@@ -1483,6 +1483,7 @@ async function paraBase64(blob: Blob): Promise<string> {
 export async function lerNotaPorFoto(arquivo: File): Promise<RespostaLeituraNota> {
   const pdf = arquivo.type === 'application/pdf'
   if (pdf && arquivo.size > PDF_MAXIMO_BYTES) throw new Error('O PDF é grande demais. Bata uma foto da nota ou escolha um PDF menor.')
+  if (pdf && contarPaginasDoPdf(new TextDecoder('latin1').decode(await arquivo.arrayBuffer())) > MAX_PAGINAS_PDF) throw new Error(TEXTO_PDF_PAGINAS)
   const blob = pdf ? arquivo : await reduzirFoto(arquivo, 1800, 0.8)
   const { data, error } = await supabase.functions.invoke('ler-nota-foto', { body: { arquivo_base64: await paraBase64(blob), tipo: pdf ? 'application/pdf' : (blob.type || arquivo.type) } })
   if (error) throw new Error(await mensagemDaFuncao(error))

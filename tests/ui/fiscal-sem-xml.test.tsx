@@ -156,6 +156,43 @@ describe('Fiscal sem XML: leitura da foto por IA (OR-28)', () => {
     expect(screen.getByTestId('sem-xml-numero')).toHaveValue('4521')
   })
 
+  it('limite estourado: a mensagem tem "digite a nota" uma vez só', async () => {
+    m.lerNotaPorFoto.mockRejectedValue(new Error('O limite diário de leituras por foto foi atingido; digite a nota.'))
+    render(<FiscalSemXml />)
+    await userEvent.upload(screen.getByTestId('sem-xml-arquivo'), foto())
+    const texto = (await screen.findByTestId('leitura-erro')).textContent ?? ''
+    expect(texto.match(/digit/gi)).toHaveLength(1)
+  })
+
+  it('leitura nova que falha tira o que a anterior preencheu, mas não o que o usuário mexeu; voltar a "Bater a foto" limpa o erro', async () => {
+    m.lerNotaPorFoto.mockResolvedValueOnce(LEITURA_BOA).mockRejectedValueOnce(new Error('A leitura por foto está ocupada agora; tente de novo daqui a pouco ou digite.'))
+    render(<FiscalSemXml />)
+    await userEvent.upload(screen.getByTestId('sem-xml-arquivo'), foto())
+    await screen.findByTestId('sem-xml-foto-recebida')
+    await userEvent.type(screen.getByTestId('sem-xml-numero'), '9')   // o usuário mexeu no número: 45219 fica
+    await userEvent.upload(screen.getByTestId('sem-xml-arquivo'), foto('outra.jpg'))
+    expect(await screen.findByTestId('leitura-erro')).toBeInTheDocument()
+    expect(screen.getByTestId('sem-xml-numero')).toHaveValue('45219')
+    expect(screen.getByTestId('sem-xml-data')).toHaveValue('')
+    expect(screen.queryByTestId('fornecedor-escolhido')).toBeNull()
+    expect(screen.getByTestId('busca-produto')).toHaveValue('')
+    expect(screen.queryByTestId('dica-item')).toBeNull()
+    await userEvent.click(screen.getByTestId('modo-foto'))
+    expect(screen.queryByTestId('leitura-erro')).toBeNull()
+  })
+
+  it('foto ruim nova no lugar de uma boa: não sobra a leitura anterior', async () => {
+    m.lerNotaPorFoto.mockResolvedValueOnce(LEITURA_BOA).mockResolvedValueOnce({ ...LEITURA_BOA, foto_ruim: true, avisos: ['Não consegui ler nenhum item da nota.'], leitura: { fornecedor: null, cnpj: null, numero: null, data: null, incertos: ['numero' as const, 'data' as const], itens: [] } })
+    render(<FiscalSemXml />)
+    await userEvent.upload(screen.getByTestId('sem-xml-arquivo'), foto())
+    await screen.findByTestId('sem-xml-foto-recebida')
+    await userEvent.upload(screen.getByTestId('sem-xml-arquivo'), foto('b.jpg'))
+    await screen.findByTestId('sem-xml-foto-ruim')
+    expect(screen.getByTestId('sem-xml-numero')).toHaveValue('')
+    expect(screen.getByTestId('busca-produto')).toHaveValue('')
+    expect(screen.queryByTestId('fornecedor-escolhido')).toBeNull()
+  })
+
   it('o PDF também vai para a leitura', async () => {
     m.lerNotaPorFoto.mockResolvedValue(LEITURA_BOA)
     render(<FiscalSemXml />)

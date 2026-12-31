@@ -15,6 +15,12 @@ export interface LeituraNota {
 /** Resposta da Edge Function ler-nota-foto. */
 export interface RespostaLeituraNota { ok: true; leitura: LeituraNota; avisos: string[]; foto_ruim: boolean; usadas_hoje: number; limite_dia: number }
 
+/** PDF com mais páginas que isso nem é enviado (a função de borda confere de novo). */
+export const MAX_PAGINAS_PDF = 5
+export const TEXTO_PDF_PAGINAS = 'PDF com muitas páginas: envie só a página da nota ou bata a foto.'
+/** Conta as páginas pelo texto do PDF (objetos `/Type /Page`, sem contar `/Type /Pages`). Trava simples: PDF com páginas em fluxo comprimido pode contar a menos. */
+export const contarPaginasDoPdf = (texto: string): number => (texto.match(/\/Type\s*\/Page(?![A-Za-z])/g) ?? []).length
+
 /** Número para o campo de texto, no jeito do Ivan: vírgula nos decimais, sem milhar, sem zeros sobrando (mínimo 2 casas quando é dinheiro). */
 export function numeroParaCampo(n: number | null, casasMin = 0, casasMax = 4): string {
   if (n === null) return ''

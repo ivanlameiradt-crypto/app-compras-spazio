@@ -1,5 +1,5 @@
 import {
-  LIMITE_DIA, LIMITE_USUARIO, MAX_BASE64, cnpjValido, extrairJson, montarAvisos, montarPedido, tratar, validarEntrada, validarSaida,
+  LIMITE_DIA, LIMITE_USUARIO, MAX_BASE64, cnpjValido, contarPaginasPdf, extrairJson, montarAvisos, montarPedido, tratar, validarEntrada, validarSaida,
   type Deps, type PedidoModelo, type Reserva, type RespostaModelo,
 } from './logica.ts'
 
@@ -203,5 +203,21 @@ describe('tratar', () => {
   it('a resposta nunca devolve a imagem', async () => {
     const r = await tratar(corpo(), deps().d, 'm', HOJE)
     expect(JSON.stringify(r.corpo)).not.toContain(B64)
+  })
+})
+
+describe('PDF com muitas páginas', () => {
+  const pdfB64 = (n: number) => btoa('%PDF-1.4 << /Type /Pages >> ' + '<< /Type /Page >> '.repeat(n) + 'x'.repeat(100))
+  it('conta só /Type /Page', () => { expect(contarPaginasPdf(pdfB64(3))).toBe(3) })
+  it('6 páginas: recusa com a mensagem simples, sem IA e sem gastar leitura', async () => {
+    const h = deps()
+    const r = await tratar(corpo({ tipo: 'application/pdf', arquivo_base64: pdfB64(6) }), h.d, 'm', HOJE)
+    expect(r.status).toBe(400)
+    expect(r.corpo.erro).toBe('PDF com muitas páginas: envie só a página da nota ou bata a foto.')
+    expect(h.chamadas).toHaveLength(0); expect(h.reservas()).toBe(0)
+  })
+  it('5 páginas passa', async () => {
+    const r = await tratar(corpo({ tipo: 'application/pdf', arquivo_base64: pdfB64(5) }), deps().d, 'm', HOJE)
+    expect(r.status).toBe(200)
   })
 })
