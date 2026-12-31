@@ -460,3 +460,99 @@ describe('Fiscal sem XML: associação sugerida depois da leitura (OR-29)', () =
     expect(screen.queryByTestId('faixa-sugestoes')).toBeNull()
   })
 })
+
+describe('Fiscal sem XML: conversão de entrada no estoque dos itens da foto (OR-29)', () => {
+  const NUGGET: ProdutoCatalogo = { produto_id: 5001, nome: 'NUGGET SUPREME (KG)', unidade: 'kg', compras: [{ preco: 40, data: '2026-12-01', unidade: 'kg' }] }
+  const lidoCx = { descricao: 'NUGGET SUPREME', quantidade: 4, unidade: 'CX', valor_unitario: 100, valor_total: 400, incertos: [] as never[] }
+  const LEITURA_CX = { ...LEITURA_BOA, leitura: { ...LEITURA_BOA.leitura, itens: [lidoCx] } }
+  async function lerENuggetEscolhido(leitura = LEITURA_CX) {
+    m.catalogoProdutos.mockResolvedValue([NUGGET])
+    m.produtoLembradoDoFornecedor.mockResolvedValue([])
+    m.formasPadraoPorFornecedor.mockResolvedValue({})
+    m.lerNotaPorFoto.mockResolvedValue(leitura)
+    render(<FiscalSemXml />)
+    await userEvent.upload(screen.getByTestId('sem-xml-arquivo'), foto())
+    await screen.findByTestId('sem-xml-foto-recebida')
+    // o produto pode já vir escolhido sozinho ("parecido"); senão o Ivan escolhe na lista
+    await waitFor(() => expect(screen.queryByTestId('produto-escolhido') ?? screen.queryByTestId('achados')).not.toBeNull())
+    if (!screen.queryByTestId('produto-escolhido')) await userEvent.click(within(screen.getByTestId('achados')).getByRole('button'))
+  }
+
+  it('4 CX de produto em kg: pede quanto vale 1 CX, esconde quantidade/preço e trava o Lançar até confirmar', async () => {
+    await lerENuggetEscolhido()
+    expect(screen.getByTestId('entrada-pendente')).toHaveTextContent('Nota: 4 CX')
+    expect(screen.queryByTestId('quantidade-avulsa')).toBeNull()
+    await forma('Dinheiro')
+    expect(screen.getByTestId('sem-xml-lancar')).toBeDisabled()
+    expect(screen.getByTestId('problema-avulsa')).toHaveTextContent('confirme quanto entra no estoque')
+    expect(screen.getByTestId('total-geral')).toHaveTextContent('Soma dos itens confirmados: R$ 0,00 (0 de 1)')
+    await userEvent.type(screen.getByTestId('entrada-fator'), '2,5')
+    expect(screen.getByTestId('entrada-previa')).toHaveTextContent('4 CX × 2,5 = 10 KG')
+    await userEvent.click(screen.getByTestId('entrada-confirmar'))
+    expect(screen.getByTestId('entrada-resumo')).toHaveTextContent('Nota: 4 CX · Entra no estoque: 10 KG')
+    expect(screen.getByTestId('quantidade-avulsa')).toHaveValue('10')
+    expect(screen.getByTestId('preco-avulsa')).toHaveValue('40,00')
+    expect(screen.getByTestId('total-geral')).toHaveTextContent('Total da nota: R$ 400,00')
+    expect(screen.getByTestId('conferencia-total')).toHaveTextContent('A nota diz R$ 400,00; a soma dos itens dá R$ 400,00. Bate.')
+    await waitFor(() => expect(screen.getByTestId('sem-xml-lancar')).toBeEnabled())
+    await userEvent.click(screen.getByTestId('sem-xml-lancar'))
+    expect(screen.getByTestId('confirmar-itens')).toHaveTextContent('NUGGET SUPREME (KG) · entra 10 kg')
+    await userEvent.click(screen.getByTestId('confirmar-lancamento'))
+    await waitFor(() => expect(m.enviarCompraAvulsa).toHaveBeenCalledTimes(1))
+    expect(m.enviarCompraAvulsa.mock.calls[0][0].itens).toEqual([expect.objectContaining({ produto_id: 5001, quantidade: 10, preco: 40 })])
+  })
+
+  it('número inválido não confirma; "Mudar" volta a pedir a conversão', async () => {
+    await lerENuggetEscolhido()
+    await userEvent.type(screen.getByTestId('entrada-fator'), 'abc')
+    expect(screen.getByTestId('entrada-invalido')).toBeInTheDocument()
+    expect(screen.getByTestId('entrada-confirmar')).toBeDisabled()
+    await userEvent.clear(screen.getByTestId('entrada-fator'))
+    await userEvent.type(screen.getByTestId('entrada-fator'), '2')
+    await userEvent.click(screen.getByTestId('entrada-confirmar'))
+    expect(screen.getByTestId('quantidade-avulsa')).toHaveValue('8')
+    await userEvent.click(screen.getByTestId('entrada-mudar'))
+    expect(screen.getByTestId('entrada-pendente')).toBeInTheDocument()
+    expect(screen.queryByTestId('quantidade-avulsa')).toBeNull()
+  })
+
+  it('digitar "1" entre CX e kg avisa se é isso mesmo, sem bloquear', async () => {
+    await lerENuggetEscolhido()
+    await userEvent.type(screen.getByTestId('entrada-fator'), '1')
+    expect(screen.getByTestId('entrada-aviso-um')).toHaveTextContent('Você digitou 1')
+    expect(screen.getByTestId('entrada-aviso-um')).not.toHaveTextContent('SisChef')
+    expect(screen.getByTestId('entrada-confirmar')).toBeEnabled()
+  })
+
+  it('a nota e o estoque na mesma unidade: mostra "Nota: 10 KG · Entra no estoque: 10 KG" e não pede nada', async () => {
+    await lerENuggetEscolhido({ ...LEITURA_BOA, leitura: { ...LEITURA_BOA.leitura, itens: [{ ...lidoCx, quantidade: 10, unidade: 'KG', valor_unitario: 40, valor_total: 400 }] } })
+    expect(screen.getByTestId('entrada-resumo')).toHaveTextContent('Nota: 10 KG · Entra no estoque: 10 KG')
+    expect(screen.queryByTestId('entrada-pendente')).toBeNull()
+  })
+
+  it('quantidade não lida: o Ivan digita já em kg e confirma', async () => {
+    await lerENuggetEscolhido({ ...LEITURA_BOA, leitura: { ...LEITURA_BOA.leitura, itens: [{ ...lidoCx, quantidade: null, incertos: ['quantidade' as const] }] } })
+    expect(screen.getByTestId('entrada-confirmar')).toBeDisabled()
+    await userEvent.type(screen.getByTestId('quantidade-avulsa'), '10')
+    await userEvent.click(screen.getByTestId('entrada-confirmar'))
+    expect(screen.getByTestId('entrada-resumo')).toHaveTextContent('Entra no estoque: 10 KG')
+  })
+
+  it('trocar o produto desfaz a confirmação e devolve os números da nota', async () => {
+    await lerENuggetEscolhido()
+    await userEvent.type(screen.getByTestId('entrada-fator'), '2,5')
+    await userEvent.click(screen.getByTestId('entrada-confirmar'))
+    await userEvent.click(within(screen.getByTestId('linha-avulsa')).getByRole('button', { name: 'Trocar' }))
+    expect(screen.queryByTestId('entrada-resumo')).toBeNull()
+    expect(screen.getByTestId('dica-escolher')).toBeInTheDocument()
+  })
+
+  it('a soma que a nota diz diferente da soma dos itens: avisa, mas não trava', async () => {
+    await lerENuggetEscolhido({ ...LEITURA_BOA, leitura: { ...LEITURA_BOA.leitura, itens: [{ ...lidoCx, valor_total: 450 }] } })
+    await userEvent.type(screen.getByTestId('entrada-fator'), '2,5')
+    await userEvent.click(screen.getByTestId('entrada-confirmar'))
+    expect(screen.getByTestId('conferencia-total')).toHaveTextContent('A nota diz R$ 450,00; a soma dos itens dá R$ 400,00')
+    await forma('Dinheiro')
+    await waitFor(() => expect(screen.getByTestId('sem-xml-lancar')).toBeEnabled())
+  })
+})

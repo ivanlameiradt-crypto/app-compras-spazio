@@ -139,6 +139,7 @@ export const lerNotaPorFoto = async (arquivo?: File) => {
     leitura: { fornecedor: 'ATACADAO S.A.', cnpj: '75315333032655', numero: '4521', data: '2026-12-20', incertos: [] as never[], itens: [
       { descricao: 'TOMATE ITALIANO KG', quantidade: 10, unidade: 'KG', valor_unitario: 5, valor_total: 50, incertos: [] as never[] },   // "parecido com o nome"
       { descricao: 'Guarana Diet Lata 350ml', quantidade: 12, unidade: 'UN', valor_unitario: 3.2, valor_total: 38.4, incertos: [] as never[] },   // "lembrado de compras anteriores"
+      { descricao: 'NUGGET SUPREME', quantidade: 4, unidade: 'CX', valor_unitario: 100, valor_total: 400, incertos: [] as never[] },   // nota em CX, estoque em kg: pede quanto vale 1 CX
       { descricao: 'ARROZ BRANCO', quantidade: 3, unidade: 'KG', valor_unitario: 25, valor_total: 75, incertos: [] as never[] }] } }   // duvidoso real: produto conhecido, mas preço fora da faixa (normal R$ 6): fica vazio com "Usar: ARROZ BRANCO"
 }
 export const liberarLoja = vazio
@@ -221,6 +222,7 @@ export const catalogoProdutos = async () => {
   return [
     { produto_id: 9001, nome: 'TOMATE ITALIANO', unidade: 'kg', compras: kg(5) }, { produto_id: 9002, nome: 'GUARANA DIET LATA', unidade: 'un' },
     { produto_id: 9003, nome: 'CEBOLA', unidade: 'kg', compras: kg(4) }, { produto_id: 9004, nome: 'ARROZ BRANCO', unidade: 'kg', compras: kg(6) },
+    { produto_id: 9005, nome: 'NUGGET SUPREME (KG)', unidade: 'kg', compras: kg(40) },
   ]
 }
 export const fantasiasDosFornecedores = async () => ({})

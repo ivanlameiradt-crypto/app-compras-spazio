@@ -1,5 +1,6 @@
 // Etapas de fornecedor e de itens, compartilhadas pela "Compras avulsas" e pela "Fiscal sem XML" (29/11/2026): mesma busca, mesmo cadastro, mesma unidade do banco.
 // Os dados ficam no pai (componentes controlados); aqui só a tela.
+import type { ReactNode } from 'react'
 import { Icone } from '../components/Icones'
 import * as api from '../lib/api'
 import { formatarReais } from '../lib/regras'
@@ -96,11 +97,13 @@ export function EtapaFornecedor({ fornecedor, buscaForn, conhecidos, cadastrando
 /** `sugestao` = de onde veio o produto que o app já escolheu sozinho (OR-29); `candidato` = o produto mais provável quando o app NÃO escolheu. */
 export interface DicaDoItem { texto: string; alerta: string; faltam: string[]; sugestao?: string; candidato?: string; candidatoId?: number; candidatoUnidade?: string | null }
 
-export function EtapaItens({ linhas, catalogo, catalogoFalhou, enviando, carregarCatalogo, aoCadastrarProduto, mudar, adicionar, remover, dicas }: {
+export function EtapaItens({ extra, linhas, catalogo, catalogoFalhou, enviando, carregarCatalogo, aoCadastrarProduto, mudar, adicionar, remover, dicas }: {
   linhas: Linha[]; catalogo: ProdutoCatalogo[] | null; catalogoFalhou: boolean; enviando: boolean; carregarCatalogo: () => void
   aoCadastrarProduto: (novo: ProdutoCatalogo) => void
   mudar: (chave: number, parte: Partial<Linha>) => void; adicionar: () => void; remover: (chave: number) => void
   dicas?: Record<number, DicaDoItem>
+  /** OR-29: por item, o bloco da conversão de entrada no estoque (e se a quantidade e o preço ficam escondidos até o Ivan confirmar). */
+  extra?: (l: Linha) => { conteudo: ReactNode; esconderValores: boolean } | null
 }) {
   const produtoDe = (id: number | null) => (id === null ? null : catalogo?.find((p) => p.produto_id === id) ?? null)
   return (
@@ -112,6 +115,7 @@ export function EtapaItens({ linhas, catalogo, catalogoFalhou, enviando, carrega
         const achados = l.produtoId === null && catalogo ? buscarProdutos(catalogo, l.busca).itens : []
         const t = totalDaLinha(l)
         const falta = faltaNaLinha(l)
+        const ex = extra?.(l) ?? null
         return (
           <li key={l.chave} data-testid="linha-avulsa">
             <div className="linha-topo"><b>Item {i + 1}</b>
@@ -153,7 +157,8 @@ export function EtapaItens({ linhas, catalogo, catalogoFalhou, enviando, carrega
               <p className="escolhido" data-testid="produto-escolhido"><b>{p?.nome ?? `Produto ${l.produtoId}`}</b>{un && <span className="un"> · entra em {un}</span>}{' '}
                 <button type="button" className="link" disabled={enviando} onClick={() => mudar(l.chave, { produtoId: null })}>Trocar</button></p>
             )}
-            {l.produtoId !== null && (
+            {l.produtoId !== null && ex?.conteudo}
+            {l.produtoId !== null && !ex?.esconderValores && (
               <div className="par">
                 <label className={dicas?.[l.chave]?.faltam.includes('a quantidade') ? 'campo-incerto' : undefined}>Quantidade{un ? ` (em ${un})` : ''}
                   <input type="text" inputMode="decimal" placeholder="0" value={l.quantidade} autoComplete="off" onChange={(e) => mudar(l.chave, { quantidade: e.target.value })} data-testid="quantidade-avulsa" />
@@ -180,7 +185,7 @@ export function EtapaItens({ linhas, catalogo, catalogoFalhou, enviando, carrega
                 {dicas[l.chave].faltam.length > 0 && <p className="amarelo" data-testid="dica-incerto">Não consegui ler {dicas[l.chave].faltam.join(' nem ')}: digite.</p>}
               </div>
             )}
-            {l.produtoId !== null && (
+            {l.produtoId !== null && !ex?.esconderValores && (
               <p className="sub" data-testid="total-linha">{t !== null && falta === '' ? <>Total do item: <b>{formatarReais(t)}</b></> : `Falta: ${falta}.`}</p>
             )}
           </li>
